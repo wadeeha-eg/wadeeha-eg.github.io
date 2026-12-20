@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>وديها</title>
+<meta name="description" content="وديها: توصيل طلبات بالموتوسيكل وحجز عربيات للأفراح والمشاوير في مركز بني مزار">
+<meta name="theme-color" content="#2c6e73">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="top">
+    <svg viewBox="0 0 160 90" aria-hidden="true">
+      <circle cx="35" cy="66" r="17" fill="#1d2b2c"/><circle cx="35" cy="66" r="8" fill="#e7eeec"/>
+      <circle cx="125" cy="66" r="17" fill="#1d2b2c"/><circle cx="125" cy="66" r="8" fill="#e7eeec"/>
+      <path d="M35 66 L60 46 H100 L125 66" stroke="#efe6d6" stroke-width="7" fill="none" stroke-linecap="round"/>
+      <path d="M52 46 Q56 30 82 32 H104 Q112 40 108 52 H64 Z" fill="#d9825b"/>
+      <path d="M104 32 L118 18 H128" stroke="#efe6d6" stroke-width="6" fill="none" stroke-linecap="round"/>
+      <rect x="18" y="16" width="38" height="30" rx="5" fill="#efe6d6"/>
+      <path d="M30 32 h14" stroke="#2c6e73" stroke-width="4" stroke-linecap="round"/>
+    </svg>
+    <div>
+      <h1>وديها</h1>
+      <p>توصيل طلبات وحجز عربيات في مركز بني مزار</p>
+    </div>
+    <div class="who-me" id="whoMe"></div>
+  </div>
+</header>
+<main id="app"><p class="empty">بيحمّل…</p></main>
+<div id="toast" class="toast" hidden></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
