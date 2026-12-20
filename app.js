@@ -439,8 +439,12 @@ async function act(a, d) {
       const email = a === 'resend' ? S.email : val('email').toLowerCase();
       if (!/^\S+@\S+\.\S+$/.test(email)) return toast('اكتب إيميل صحيح');
       const {error} = await sb.auth.signInWithOtp({email, options: {shouldCreateUser: true, emailRedirectTo: location.origin + location.pathname}});
-      if (error) throw error;
-      S.email = email; S.auth = 'code'; toast('الكود اتبعت على إيميلك'); break;
+      if (error) {
+        console.error(error);
+        if (error.status === 429 || /rate|seconds/i.test(error.message || '')) return toast('استنى دقيقة وجرّب تاني');
+        return toast('معرفناش نبعت الإيميل دلوقتي، جرّب تاني بعد شوية');
+      }
+      S.email = email; S.auth = 'code'; toast('اللينك اتبعت على إيميلك'); break;
     }
     case 'change-email': S.auth = 'email'; break;
     case 'verify': {
