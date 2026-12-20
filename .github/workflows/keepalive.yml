@@ -1,0 +1,31 @@
+# وديها: بيزور Supabase كل يومين علشان المشروع ميتوقفش لوحده
+name: keep-supabase-awake
+on:
+  schedule:
+    - cron: '17 6 */2 * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Supabase
+        run: |
+          curl -fsS -X POST "https://vutucaqfmkiuifwcmsmo.supabase.co/rest/v1/rpc/ping" \
+            -H "apikey: sb_publishable_A1wjNjh4xK-LHj3_m24zmw_JNIenySN" \
+            -H "Content-Type: application/json" -d '{}'
+      # GitHub بيوقف المهام المتكررة لو الـ repo فضل 60 يوم من غير تغيير،
+      # فأول كل شهر بنسجّل التاريخ في ملف صغير
+      - uses: actions/checkout@v4
+      - name: Monthly heartbeat
+        run: |
+          if [ "$(date +%d)" = "01" ] || [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            mkdir -p .github
+            date -u +%Y-%m-%d > .github/last-ping.txt
+            git config user.name "wadeeha-bot"
+            git config user.email "wadeeha-bot@users.noreply.github.com"
+            git add .github/last-ping.txt
+            git commit -m "keep alive" || true
+            git push || true
+          fi
