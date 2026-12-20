@@ -65,6 +65,10 @@ input:focus,select:focus,textarea:focus,button:focus-visible{outline:3px solid c
 .or::before,.or::after{content:"";flex:1;height:1px;background:var(--line)}
 .btn.google{margin-top:0;background:var(--card);color:var(--ink);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;gap:10px}
 .hint{color:var(--mute);font-size:13px;text-align:center;margin:8px 0 0;line-height:1.7}
+.ns{margin-top:14px;border-top:1px dashed var(--line);padding-top:10px}
+.ns summary{cursor:pointer;color:var(--bad);font-weight:600;font-size:15px;padding:6px 0}
+.ns textarea{margin-top:6px}
+.who2{margin:6px 0;font-size:14px;line-height:1.9}
 .card.push{border-color:var(--main);background:var(--soft)}
 .card.push .sub{margin:4px 0 10px}
 .install{position:fixed;inset-inline:12px;bottom:12px;max-width:520px;margin:auto;background:var(--card,#fff);color:var(--ink);border:1px solid var(--line,#0001);padding:12px 14px;border-radius:16px;z-index:8;box-shadow:0 8px 24px #0002;display:flex;gap:12px;align-items:center}
