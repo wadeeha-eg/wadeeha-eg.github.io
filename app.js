@@ -193,11 +193,11 @@ function view() {
 
 // ---------- الدخول ----------
 function login() {
-  if (S.auth === 'email') return `<div class="card"><h2>أهلاً بيك في وديها</h2><p class="sub">اكتب إيميلك وهنبعتلك لينك تدخل بيه، من غير باسورد</p>
+  if (S.auth === 'email') return `<div class="card"><h2>أهلاً بيك في وديها</h2><p class="sub">اكتب إيميلك وهنبعتلك كود تدخل بيه، من غير باسورد. أول مرة بس، وبعد كده هتفضل داخل على طول</p>
     <label for="email">الإيميل</label><input id="email" type="email" dir="ltr" autocomplete="email" value="${fv('email')}" placeholder="name@gmail.com">
-    <button class="btn" data-act="send-code">ابعتلي لينك الدخول</button></div>`;
-  return `<div class="card"><h2>افتح إيميلك</h2><p class="sub">بعتنا إيميل على <b dir="ltr">${esc(S.email)}</b>. دوس على اللينك اللي فيه وهتدخل على طول، أو لو فيه كود اكتبه هنا. لو مش لاقيه بص في الـ Spam</p>
-    <label for="code">الكود (لو موجود)</label><input id="code" class="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" value="${fv('code')}">
+    <button class="btn" data-act="send-code">ابعتلي كود الدخول</button></div>`;
+  return `<div class="card"><h2>افتح إيميلك</h2><p class="sub">بعتنا إيميل على <b dir="ltr">${esc(S.email)}</b>. اكتب الكود اللي فيه هنا، أو دوس على زرار «ادخل وديها» اللي في الإيميل. لو مش لاقيه بص في الـ Spam</p>
+    <label for="code">الكود</label><input id="code" class="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" value="${fv('code')}">
     <button class="btn" data-act="verify">دخول</button>
     <div class="row" style="margin-top:10px"><button class="back" data-act="resend">ابعت الكود تاني</button><button class="back" data-act="change-email">غيّر الإيميل</button></div></div>`;
 }
@@ -444,7 +444,7 @@ async function act(a, d) {
         if (error.status === 429 || /rate|seconds/i.test(error.message || '')) return toast('استنى دقيقة وجرّب تاني');
         return toast('معرفناش نبعت الإيميل دلوقتي، جرّب تاني بعد شوية');
       }
-      S.email = email; S.auth = 'code'; toast('اللينك اتبعت على إيميلك'); break;
+      S.email = email; S.auth = 'code'; toast('الكود اتبعت على إيميلك'); break;
     }
     case 'change-email': S.auth = 'email'; break;
     case 'verify': {
@@ -575,5 +575,28 @@ sb.auth.onAuthStateChange(ev => {
   if (ev === 'SIGNED_OUT') { S.me = null; render(); }
   if (ev === 'SIGNED_IN' && !S.me) setTimeout(start, 0);
 });
+// ---------- تنزيل وديها كتطبيق على الموبايل ----------
+if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(console.error));
+(() => {
+  const box = $('#install'); if (!box) return;
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  const later = +localStorage.getItem('wadeeha-install-later') || 0;
+  if (standalone || Date.now() - later < 3 * 864e5) return;
+  const hide = () => { box.hidden = true; localStorage.setItem('wadeeha-install-later', Date.now()); };
+  const show = (text, btn) => {
+    box.innerHTML = `<img src="icon-192.png" alt=""><div class="t"><b>نزّل وديها على موبايلك</b>${text}</div>${btn ? '<button data-i="go">نزّل</button>' : ''}<button class="x" data-i="x" aria-label="بعدين">✕</button>`;
+    box.hidden = false;
+  };
+  let ev = null;
+  addEventListener('beforeinstallprompt', e => { e.preventDefault(); ev = e; show('أيقونة على الشاشة، وتفتحه بدوسة من غير المتصفح', true); });
+  addEventListener('appinstalled', () => { box.hidden = true; toast('وديها اتنزّل على موبايلك'); });
+  box.addEventListener('click', async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.i === 'x') return hide();
+    if (ev) { ev.prompt(); const r = await ev.userChoice; ev = null; if (r.outcome !== 'accepted') hide(); else box.hidden = true; }
+  });
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (ios) show('دوس على زرار المشاركة <b style="display:inline">⬆</b> تحت، وبعدين «إضافة إلى الشاشة الرئيسية»');
+})();
 start();
 })();
