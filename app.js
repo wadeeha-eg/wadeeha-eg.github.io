@@ -193,9 +193,9 @@ function view() {
 
 // ---------- الدخول ----------
 function login() {
-  if (S.auth === 'email') return `<div class="card"><h2>أهلاً بيك في وديها</h2><p class="sub">اكتب إيميلك وهنبعتلك كود تدخل بيه، من غير باسورد</p>
+  if (S.auth === 'email') return `<div class="card"><h2>أهلاً بيك في وديها</h2><p class="sub">اكتب إيميلك وهنبعتلك لينك تدخل بيه، من غير باسورد</p>
     <label for="email">الإيميل</label><input id="email" type="email" dir="ltr" autocomplete="email" value="${fv('email')}" placeholder="name@gmail.com">
-    <button class="btn" data-act="send-code">ابعتلي الكود</button></div>`;
+    <button class="btn" data-act="send-code">ابعتلي لينك الدخول</button></div>`;
   return `<div class="card"><h2>افتح إيميلك</h2><p class="sub">بعتنا إيميل على <b dir="ltr">${esc(S.email)}</b>. دوس على اللينك اللي فيه وهتدخل على طول، أو لو فيه كود اكتبه هنا. لو مش لاقيه بص في الـ Spam</p>
     <label for="code">الكود (لو موجود)</label><input id="code" class="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" value="${fv('code')}">
     <button class="btn" data-act="verify">دخول</button>
