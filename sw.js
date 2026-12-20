@@ -1,5 +1,5 @@
 // وديها: خدمة صغيرة بتخلي الموقع يتنزّل كتطبيق، وبتفتح بسرعة حتى لو النت ضعيف
-const CACHE = 'wadeeha-v1';
+const CACHE = 'wadeeha-v2';
 const FILES = ['./', 'index.html', 'app.js', 'style.css', 'config.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
@@ -10,6 +10,28 @@ self.addEventListener('activate', e => {
   e.waitUntil(caches.keys()
     .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
     .then(() => self.clients.claim()));
+});
+
+// إشعار جاي من السيرفر: لو التطبيق مفتوح قدام المستخدم مش محتاجين نزعجه (التطبيق بيبيّن الحاجة لوحده)
+self.addEventListener('push', e => {
+  let m = {};
+  try { m = e.data ? e.data.json() : {}; } catch (x) { m = {title: 'وديها', body: e.data && e.data.text()}; }
+  e.waitUntil(self.clients.matchAll({type: 'window', includeUncontrolled: true}).then(list => {
+    if (list.some(c => c.visibilityState === 'visible' && c.focused)) return;
+    return self.registration.showNotification(m.title || 'وديها', {
+      body: m.body || '', tag: m.tag, renotify: true, dir: 'rtl', lang: 'ar',
+      icon: 'icon-192.png', badge: 'icon-192.png', vibrate: [200, 100, 200]
+    });
+  }));
+});
+
+// الضغط على الإشعار بيفتح التطبيق
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({type: 'window', includeUncontrolled: true}).then(list => {
+    const w = list.find(c => c.url.startsWith(self.registration.scope));
+    return w ? w.focus() : self.clients.openWindow('./');
+  }));
 });
 
 // ملفات الموقع: بنجيب الجديد من النت الأول، ولو النت فاصل بنفتح النسخة المحفوظة.

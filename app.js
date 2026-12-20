@@ -19,7 +19,6 @@ function toast(m) { const t = $('#toast'); t.textContent = m; t.hidden = false; 
 function beep() { try { const c = new AudioContext(), o = c.createOscillator(), g = c.createGain(); o.frequency.value = 880; g.gain.value = .15; o.connect(g).connect(c.destination); o.start(); o.stop(c.currentTime + .25); } catch (e) {} }
 function alertMe(title, body) {
   toast(title + (body ? ': ' + body : '')); beep();
-  try { if (document.hidden && 'Notification' in window && Notification.permission === 'granted') new Notification(title, {body: body || '', icon: 'icon.svg'}); } catch (e) {}
 }
 
 if (!CFG.url || /PUT_/.test(CFG.url) || !window.supabase) {
@@ -187,8 +186,43 @@ function view() {
   if (!S.me) return login();
   if (!S.me.name || S.cView === 'join') return onboard();
   if (S.me.role === 'admin') return admin();
-  if (S.me.role === 'driver') return S.me.driver_status === 'approved' ? driver() : driverWait();
-  return client();
+  if (S.me.role === 'driver') return pushCard() + (S.me.driver_status === 'approved' ? driver() : driverWait());
+  return pushCard() + client();
+}
+
+// ---------- إشعارات الموبايل ----------
+// S.push: on = شغالة، off = لسه، denied = اترفضت، ios = محتاج يتنزّل الأول، no = الموبايل مش بيدعمها
+const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+function pushCard() {
+  const p = S.push, drv = S.me.role === 'driver';
+  if (!p || p === 'on' || p === 'no' || S.pushLater) return '';
+  const why = drv ? 'علشان يوصلك كل طلب جديد حتى لو التطبيق مقفول' : 'علشان تعرف أول ما سواق يقدّم سعر أو يوصلك';
+  if (p === 'ios') return `<div class="card push"><b>🔔 عاوز إشعارات؟</b><p class="sub">${why}. على الآيفون لازم تنزّل وديها الأول: زرار المشاركة ⬆ وبعدين «إضافة إلى الشاشة الرئيسية»، وافتحه من الأيقونة.</p><button class="back" data-act="push-later">بعدين</button></div>`;
+  if (p === 'denied') return `<div class="card push"><b>🔕 الإشعارات مقفولة</b><p class="sub">${why}. افتحها من إعدادات الموبايل: الإعدادات ← التطبيقات ← Chrome ← الإشعارات، أو من علامة القفل 🔒 جنب العنوان فوق.</p><button class="back" data-act="push-later">بعدين</button></div>`;
+  return `<div class="card push"><b>🔔 شغّل الإشعارات</b><p class="sub">${why}</p><div class="row"><button class="btn" data-act="push-on">شغّل الإشعارات</button><button class="back" data-act="push-later">بعدين</button></div></div>`;
+}
+const b64key = s => { const p = '='.repeat((4 - s.length % 4) % 4), b = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(b, c => c.charCodeAt(0)); };
+async function checkPush(ask) {
+  if (!CFG.vapid || !('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
+    S.push = isIOS && !standalone() ? 'ios' : 'no'; return S.push;
+  }
+  if (Notification.permission === 'denied') return S.push = 'denied';
+  if (Notification.permission !== 'granted' && !ask) return S.push = 'off';
+  if (ask && Notification.permission !== 'granted' && await Notification.requestPermission() !== 'granted') return S.push = Notification.permission === 'denied' ? 'denied' : 'off';
+  const reg = await navigator.serviceWorker.ready;
+  let sub = await reg.pushManager.getSubscription();
+  if (!sub) sub = await reg.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: b64key(CFG.vapid)});
+  const j = sub.toJSON();
+  const {error} = await sb.rpc('save_push', {p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth});
+  if (error) throw error;
+  return S.push = 'on';
+}
+async function stopPush() {
+  try {
+    const reg = await navigator.serviceWorker?.getRegistration(); const sub = await reg?.pushManager.getSubscription();
+    if (sub) { await sb.rpc('delete_push', {p_endpoint: sub.endpoint}); await sub.unsubscribe(); }
+  } catch (e) { console.error(e); }
 }
 
 // ---------- الدخول ----------
@@ -344,7 +378,7 @@ function driver() {
   const me = S.me, q = S.cur;
   const lab = q && (q.kind === 'car' ? ['وصلت للعميل واتحركنا', 'الحجز خلص'] : q.mode === 'send' ? ['استلمت الحاجة', 'سلّمت الحاجة'] : ['اشتريت الطلب', 'وصّلت الطلب']);
   return `<div class="card"><div class="row"><div class="av" style="flex:0 0 auto">${ini(me.name)}</div><div style="flex:3"><b>${esc(me.name)}</b><br><small style="color:var(--mute)">${me.vehicle_type === 'car' ? 'عربية' : 'موتوسيكل'} · ${esc(me.vehicle_desc)} · ★ ${esc(me.rating)}</small></div></div>
-  <div class="switch" style="margin-top:14px"><div><b>${me.online ? 'متاح للطلبات' : 'مش متاح دلوقتي'}</b><br><small style="color:var(--mute)">${me.online ? 'هيجيلك إشعار بكل طلب جديد طول ما الموقع مفتوح' : 'افتح علشان تشوف الطلبات'}</small></div><button class="tog" data-act="online" aria-pressed="${!!me.online}" aria-label="متاح"></button></div></div>
+  <div class="switch" style="margin-top:14px"><div><b>${me.online ? 'متاح للطلبات' : 'مش متاح دلوقتي'}</b><br><small style="color:var(--mute)">${me.online ? (S.push === 'on' ? 'هيجيلك إشعار بكل طلب جديد حتى لو التطبيق مقفول' : 'هيجيلك إشعار بكل طلب جديد طول ما التطبيق مفتوح') : 'افتح علشان تشوف الطلبات'}</small></div><button class="tog" data-act="online" aria-pressed="${!!me.online}" aria-label="متاح"></button></div></div>
   ${q ? `<div class="card" style="border-color:var(--main)"><h3>المشوار الحالي</h3>
     <p><b>${esc(q.client?.name)}</b> · <a href="tel:${esc(q.client?.phone)}" dir="ltr">${esc(q.client?.phone)}</a> · <a href="https://wa.me/${intl(q.client?.phone)}" target="_blank" rel="noopener">واتساب</a></p>
     ${route(q)}
@@ -454,7 +488,9 @@ async function act(a, d) {
       if (error) throw new Error('الكود غلط أو انتهى، اطلب كود جديد');
       delete S.f.code; await start(); return;
     }
-    case 'logout': await sb.auth.signOut(); S.me = null; S.auth = 'email'; S.cur = null; if (ch) sb.removeChannel(ch); break;
+    case 'push-on': if (await checkPush(true) === 'on') toast('تمام، الإشعارات شغالة'); break;
+    case 'push-later': S.pushLater = true; break;
+    case 'logout': await stopPush(); await sb.auth.signOut(); S.me = null; S.auth = 'email'; S.cur = null; if (ch) sb.removeChannel(ch); break;
     case 'reload': await loadMe(); await loadRole(); break;
     case 'save-profile': {
       const join = S.cView === 'join' || S.f.join === 'driver';
@@ -510,7 +546,7 @@ async function act(a, d) {
     }
     case 'online': {
       const on = !me.online;
-      if (on && 'Notification' in window && Notification.permission === 'default') { try { await Notification.requestPermission(); } catch (x) {} }
+      if (on && S.push !== 'on') { try { await checkPush(true); } catch (x) { console.error(x); } }
       const {error} = await sb.from('profiles').update({online: on}).eq('id', me.id);
       if (error) throw error; me.online = on; await loadDriver(); break;
     }
@@ -563,7 +599,7 @@ document.addEventListener('click', async e => {
 
 // ---------- البداية ----------
 async function start() {
-  try { await loadMe(); if (S.me) { await loadRole(); subscribe(); } }
+  try { await loadMe(); if (S.me) { await loadRole(); subscribe(); checkPush(false).then(render).catch(console.error); } }
   catch (e) { console.error(e); toast('مشكلة في الاتصال، جرب تاني'); }
   render();
 }
