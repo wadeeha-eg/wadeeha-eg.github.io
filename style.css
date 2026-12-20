@@ -64,6 +64,7 @@ input:focus,select:focus,textarea:focus,button:focus-visible{outline:3px solid c
 .or{display:flex;align-items:center;gap:10px;color:var(--mute);margin:14px 0 10px;font-size:14px}
 .or::before,.or::after{content:"";flex:1;height:1px;background:var(--line)}
 .btn.google{margin-top:0;background:var(--card);color:var(--ink);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;gap:10px}
+.hint{color:var(--mute);font-size:13px;text-align:center;margin:8px 0 0;line-height:1.7}
 .card.push{border-color:var(--main);background:var(--soft)}
 .card.push .sub{margin:4px 0 10px}
 .install{position:fixed;inset-inline:12px;bottom:12px;max-width:520px;margin:auto;background:var(--card,#fff);color:var(--ink);border:1px solid var(--line,#0001);padding:12px 14px;border-radius:16px;z-index:8;box-shadow:0 8px 24px #0002;display:flex;gap:12px;align-items:center}
