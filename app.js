@@ -173,7 +173,7 @@ async function loadAdmin() {
   if (S.aTab === 'settings') { const bw = await sb.from('bad_words').select('word').order('added_at'); S.badWords = bw.data || []; }
   if (S.aTab === 'people') {
     const [pp, pe, ra] = await Promise.all([
-      sb.from('profiles').select(PC).neq('role', 'admin').not('name', 'is', null).order('created_at', {ascending: false}).limit(500),
+      sb.from('profiles').select(PC).neq('role', 'admin').not('name', 'is', null).order('created_at', {ascending: false}).limit(3000),
       sb.from('person').select('*').limit(2000),
       sb.from('ratings').select('*,from:profiles!ratings_from_id_fkey(name,role),to:profiles!ratings_to_id_fkey(name,role)').order('created_at', {ascending: false}).limit(30)
     ]);
@@ -197,6 +197,7 @@ async function loadAdmin() {
   // الأدمن بس بيجيله كل الأرقام والإيميلات
   const rows = [...(S.live || []), ...(S.unpaid || []), ...(S.doneList || []), ...(S.cxList || []), ...(S.noShows || [])];
   await addContacts([...all, ...(S.people || []), ...(S.warned || []), ...rows.flatMap(r => [r.driver, r.client])]);
+  if (S.aTab === 'people' && S.pSel) await loadPerson(S.pSel);
 }
 // الأدمن: مرة في اليوم يمسح صور المشاوير اللي عدّى عليها 7 أيام وورق السواقين المرفوضين من 30 يوم
 async function cleanPhotos() {
@@ -692,18 +693,83 @@ function pinfo(id) {
   const f = x.gender === 'female' ? 1 : 0;
   return `<br><small>${age(x.birth_date)} سنة · ${esc(GENDER[x.gender] || '')} · ساكن ${esc(x.area)} · ${esc((MARITAL[x.marital] || '').split(' / ')[f] || '')} · ${esc(JOB3[x.job] || '')}${x.job_title ? ' (' + esc(x.job_title) + ')' : ''}</small>`;
 }
+const drvState = p => p.driver_status === 'approved' ? '<span class="tag ok">شغال</span>' : p.driver_status === 'pending' ? '<span class="tag warn">مستني مراجعة</span>' : '<span class="tag bad">موقوف</span>';
+const vehName = p => p.vehicle_type === 'car' ? '🚗 عربية' : '🛵 موتوسيكل';
+const pSearch = (p, x) => [p.name, p.phone, p.email, x.area, x.job_title, p.vehicle_desc].filter(Boolean).join(' ').toLowerCase();
 function peopleTab() {
-  const f = S.pFilter || 'client';
-  const list = S.people.filter(p => f === 'driver' ? p.role === 'driver' : p.role === 'client');
-  const nC = S.people.filter(p => p.role === 'client').length, nD = S.people.length - nC;
-  const rows = list.map(p => { const x = S.personMap[p.id] || {};
-    return `<tr><td><b>${esc(p.name)}</b>${p.role === 'driver' ? `<br><small style="color:var(--mute)">${p.vehicle_type === 'car' ? 'عربية' : 'موتوسيكل'} · ${p.driver_status === 'approved' ? 'شغال' : p.driver_status === 'pending' ? 'مستني مراجعة' : 'موقوف'}</small>` : ''}${p.blocked ? ' <span class="tag bad">موقوف</span>' : ''}</td>
-      <td>${x.birth_date ? age(x.birth_date) + ' سنة' : '<span class="tag warn">ناقص</span>'}</td><td>${esc(GENDER[x.gender] || '')}</td><td>${esc(x.area || '')}</td>
-      <td>${esc((MARITAL[x.marital] || '').split(' / ')[x.gender === 'female' ? 1 : 0] || '')}</td><td>${esc(JOB3[x.job] || '')}${x.job_title ? '<br><small>' + esc(x.job_title) + '</small>' : ''}</td>
-      <td>${stars(p.rating, p.rating_count)}</td><td><a href="tel:${esc(p.phone)}" dir="ltr">${esc(p.phone || '')}</a></td></tr>`; }).join('');
-  return `<div class="seg" style="margin-bottom:12px"><button data-pf="client" aria-pressed="${f === 'client'}">العملاء (${nC})</button><button data-pf="driver" aria-pressed="${f === 'driver'}">السواقين (${nD})</button></div>
-  <div class="card">${list.length ? `<div class="scroll"><table class="stack"><thead><tr><th>الاسم</th><th>السن</th><th>النوع</th><th>السكن</th><th>الحالة الاجتماعية</th><th>الشغل</th><th>التقييم</th><th>الموبايل</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="empty">لسه مفيش</p>'}</div>
+  if (S.pSel) return personPage();
+  const f = S.pFilter || 'client', vf = S.vFilter || 'all', q = (S.f.psearch || '').trim().toLowerCase();
+  const drivers = S.people.filter(p => p.role === 'driver'), nC = S.people.filter(p => p.role === 'client').length;
+  let list = S.people.filter(p => p.role === f);
+  if (f === 'driver' && vf !== 'all') list = list.filter(p => (p.vehicle_type === 'car') === (vf === 'car'));
+  const cards = list.map(p => { const x = S.personMap[p.id] || {}, s = pSearch(p, x);
+    return `<button class="pcard" data-act="pview" data-id="${esc(p.id)}" data-q="${esc(s)}" ${q && !s.includes(q) ? 'hidden' : ''}>
+      <span class="av">${ini(p.name)}</span>
+      <span class="pc-main"><b>${esc(p.name)}</b> ${p.blocked ? '<span class="tag bad">محظور</span>' : ''}${p.strikes > 0 && !p.blocked ? `<span class="tag warn">${p.strikes} إنذار</span>` : ''}
+        <small>${p.role === 'driver' ? `${vehName(p)} · ${drvState(p)} · ` : ''}${x.birth_date ? age(x.birth_date) + ' سنة · ' : ''}${esc(x.area || 'لسه ما كملش بياناته')}</small></span>
+      <span class="pc-side">${stars(p.rating, p.rating_count)}<i aria-hidden="true">‹</i></span></button>`; }).join('');
+  return `<div class="seg" style="margin-bottom:10px"><button data-pf="client" aria-pressed="${f === 'client'}">👤 العملاء (${nC})</button><button data-pf="driver" aria-pressed="${f === 'driver'}">السواقين (${drivers.length})</button></div>
+  ${f === 'driver' ? `<div class="seg" style="margin-bottom:10px"><button data-vf="all" aria-pressed="${vf === 'all'}">الكل</button><button data-vf="moto" aria-pressed="${vf === 'moto'}">🛵 موتوسيكلات (${drivers.filter(p => p.vehicle_type !== 'car').length})</button><button data-vf="car" aria-pressed="${vf === 'car'}">🚗 عربيات (${drivers.filter(p => p.vehicle_type === 'car').length})</button></div>` : ''}
+  <div class="card"><input id="psearch" type="search" value="${fv('psearch')}" placeholder="🔎 دوّر بالاسم أو الرقم أو المنطقة" autocomplete="off">
+    <p class="hint" style="text-align:start">دوس على أي حد تشوف كل بياناته وتقييماته ومشاويره</p>
+    ${list.length ? cards : '<p class="empty">لسه مفيش</p>'}</div>
   <div class="card"><h3>آخر التقييمات</h3>${S.ratingsList.length ? S.ratingsList.map(r => `<div class="req"><div class="r1"><b>${esc(r.from?.name)} ← ${esc(r.to?.name)} <small style="color:var(--mute)">(${r.to?.role === 'driver' ? 'العميل قيّم السواق' : 'السواق قيّم العميل'})</small></b><span class="rs">${'★'.repeat(r.stars)}<i>${'★'.repeat(5 - r.stars)}</i></span></div>${r.comment ? `<p style="margin:6px 0">«${esc(r.comment)}»</p>` : ''}<small style="color:var(--mute)">${when(r.created_at)}</small></div>`).join('') : '<p class="empty">لسه مفيش تقييمات</p>'}</div>`;
+}
+// ---------- صفحة شخص واحد (سواق أو عميل) ----------
+async function loadPerson(id) {
+  const p = S.people.find(x => x.id === id); if (!p) { S.pSel = null; return; }
+  const k = p.role === 'driver' ? 'driver_id' : 'client_id';
+  const cnt = st => sb.from('requests').select('id', {count: 'exact', head: true}).eq(k, id).eq('status', st);
+  const [tr, rin, rout, cd, cc, ns, se] = await Promise.all([
+    sb.from('requests').select('*,' + RDRV + ',' + RCLI).eq(k, id).order('created_at', {ascending: false}).limit(20),
+    sb.from('ratings').select('*,from:profiles!ratings_from_id_fkey(name,role)').eq('to_id', id).order('created_at', {ascending: false}).limit(300),
+    sb.from('ratings').select('*,to:profiles!ratings_to_id_fkey(name,role)').eq('from_id', id).order('created_at', {ascending: false}).limit(20),
+    cnt('done'), cnt('cancelled'),
+    sb.from('requests').select('id', {count: 'exact', head: true}).eq('client_id', id).eq('no_show', true),
+    p.role === 'driver' ? sb.from('settlements').select('trips,total,fee').eq('driver_id', id).limit(1000) : Promise.resolve({data: []})
+  ]);
+  const trips = tr.data || [];
+  await addContacts(trips.flatMap(r => [r.driver, r.client]));
+  if (p.docs) await sign('docs', Object.values(p.docs));
+  const sum = (a, f) => a.reduce((s, x) => s + (+x[f] || 0), 0);
+  S.pData = {id, trips, rin: rin.data || [], rout: rout.data || [], done: cd.count || 0, cx: cc.count || 0, noShow: ns.count || 0,
+    earned: sum(se.data || [], 'total'), fee: sum(se.data || [], 'fee'), settled: (se.data || []).length};
+}
+function personPage() {
+  const p = S.people.find(x => x.id === S.pSel), D = S.pData;
+  if (!p || !D || D.id !== p.id) return '<div class="card empty">بيحمّل…</div>';
+  const x = S.personMap[p.id] || {}, drv = p.role === 'driver', fem = x.gender === 'female';
+  const dist = [5, 4, 3, 2, 1].map(s => [s, D.rin.filter(r => r.stars === s).length]), mx = Math.max(1, ...dist.map(d => d[1]));
+  const row = (l, v) => `<tr><th>${l}</th><td>${v || '<span style="color:var(--mute)">—</span>'}</td></tr>`;
+  return `<button class="back" data-act="pback">→ رجوع لكل ${drv ? 'السواقين' : 'العملاء'}</button>
+  <div class="card"><div class="offer" style="margin:0;border:0;padding:0"><div class="av">${ini(p.name)}</div><div class="who"><b>${esc(p.name)}</b>
+    <small>${drv ? `${vehName(p)} · ${esc(p.vehicle_desc || '')} · ${drvState(p)}` : '👤 عميل'} ${p.blocked ? '<span class="tag bad">محظور</span>' : ''}</small></div>
+    <div class="price" style="font-size:1rem">${stars(p.rating, p.rating_count)}</div></div>
+    <div class="row" style="margin-top:12px">${p.phone ? `<a class="btn sm" href="tel:${esc(p.phone)}">📞 <span dir="ltr">${esc(p.phone)}</span></a><a class="btn sm alt" href="https://wa.me/${intl(p.phone)}" target="_blank" rel="noopener">واتساب</a>` : '<span class="tag warn">مفيش رقم</span>'}</div>
+    ${p.email ? `<p class="sub" style="margin:8px 0 0">✉️ <span dir="ltr">${esc(p.email)}</span></p>` : ''}</div>
+
+  <div class="kpis" style="margin-bottom:14px"><div class="kpi"><small>مشاوير خلصت</small><b>${D.done}</b></div><div class="kpi"><small>اتلغت</small><b>${D.cx}</b></div>
+    ${drv ? `<div class="kpi"><small>إجمالي المشاوير المقفولة</small><b>${money(D.earned)}</b></div><div class="kpi"><small>عمولة الموقع منه</small><b>${money(D.fee)}</b></div>`
+      : `<div class="kpi"><small>مردّش على السواق</small><b>${D.noShow}</b></div><div class="kpi"><small>إنذارات</small><b>${p.strikes || 0}</b></div>`}</div>
+
+  <div class="card"><h3>📝 البيانات اللي سجّلها</h3>${x.birth_date ? `<table class="kv">
+    ${row('السن', `${age(x.birth_date)} سنة <small style="color:var(--mute)">(مواليد ${esc(x.birth_date)})</small>`)}${row('النوع', esc(GENDER[x.gender]))}${row('ساكن فين', esc(x.area))}
+    ${row('الحالة الاجتماعية', esc((MARITAL[x.marital] || '').split(' / ')[fem ? 1 : 0]))}${row('الشغل', esc(JOB3[x.job] || JOB[x.job]))}${row('المهنة', esc(x.job_title))}
+    ${row('اتسجّل في الموقع', when(p.created_at))}${drv ? row('المركبة', `${vehName(p)} · ${esc(p.vehicle_desc || '')}`) : ''}</table>` : '<p class="empty">لسه ما كملش بياناته الشخصية</p>'}</div>
+
+  ${drv ? `<div class="card"><h3>🪪 ورق السواق</h3><div class="docs">${DOCS.map(([k, l]) => { const u = S.urls[(p.docs || {})[k]]; return `<figure>${u ? `<a href="${esc(u)}" target="_blank" rel="noopener"><div class="ph"><img src="${esc(u)}" alt="${l}"></div></a>` : `<div class="ph">${DOC}</div>`}${l}</figure>`; }).join('')}</div>
+    <div class="row" style="margin-top:12px"><button class="btn sm ${p.driver_status === 'approved' ? 'bad' : ''}" data-act="${p.driver_status === 'approved' ? 'reject' : 'approve'}" data-id="${esc(p.id)}">${p.driver_status === 'approved' ? 'إيقاف السواق' : 'تشغيل السواق'}</button></div></div>`
+    : `<div class="card"><h3>⚠️ الإنذارات</h3><p class="sub">${p.blocked ? 'العميل ده محظور' : p.strikes ? `عليه ${p.strikes} إنذار` : 'مفيش إنذارات'}</p>
+    <div class="row">${p.blocked || p.strikes ? `<button class="btn sm alt" data-act="unblock" data-id="${esc(p.id)}">${p.blocked ? 'فك الحظر وامسح الإنذارات' : 'امسح الإنذارات'}</button>` : ''}${p.blocked ? '' : `<button class="btn sm bad" data-act="block" data-id="${esc(p.id)}">احظره</button>`}</div></div>`}
+
+  <div class="card"><h3>⭐ التقييمات اللي اتعملتله (${D.rin.length})</h3>
+    ${D.rin.length ? `<div class="bars">${dist.map(([s, n]) => `<div><span>${s} ★</span><i><b style="width:${Math.round(n / mx * 100)}%"></b></i><span>${n}</span></div>`).join('')}</div>
+    ${D.rin.map(r => `<div class="req"><div class="r1"><b>${esc(r.from?.name || '')} <small style="color:var(--mute)">(${r.from?.role === 'driver' ? 'سواق' : 'عميل'})</small></b><span class="rs">${'★'.repeat(r.stars)}<i>${'★'.repeat(5 - r.stars)}</i></span></div>${r.comment ? `<p style="margin:6px 0">«${esc(r.comment)}»</p>` : ''}<small style="color:var(--mute)">${when(r.created_at)}</small></div>`).join('')}`
+    : '<p class="empty">لسه محدش قيّمه</p>'}</div>
+
+  ${D.rout.length ? `<div class="card"><h3>✍️ تقييماته هو للناس (آخر ${D.rout.length})</h3>${D.rout.map(r => `<div class="req"><div class="r1"><b>← ${esc(r.to?.name || '')}</b><span class="rs">${'★'.repeat(r.stars)}<i>${'★'.repeat(5 - r.stars)}</i></span></div>${r.comment ? `<p style="margin:6px 0">«${esc(r.comment)}»</p>` : ''}<small style="color:var(--mute)">${when(r.created_at)}</small></div>`).join('')}</div>` : ''}
+
+  <div class="card"><h3>🛵 آخر مشاويره</h3>${D.trips.length ? D.trips.map(r => aRow(r, `<span class="tag ${r.status === 'done' ? 'ok' : r.status === 'cancelled' ? 'bad' : 'warn'}">${{open: 'مستني سواق', accepted: 'شغال', done: 'خلص', cancelled: r.no_show ? 'العميل مردّش' : 'اتلغى'}[r.status] || r.status}</span> <small style="color:var(--mute)">${when(r.created_at)}</small>`)).join('') : '<p class="empty">لسه مفيش مشاوير</p>'}</div>`;
 }
 function warnTab() {
   return `<div class="card"><h3>عملاء عليهم إنذارات (${S.warned.length})</h3><p class="sub">إنذارين والعميل بيتوقف لوحده. إنت اللي تقرر تفكّه ولا لأ</p>
@@ -867,7 +933,10 @@ function admin() {
 
 // ---------- الأحداث ----------
 document.addEventListener('toggle', e => { if (e.target.id === 'ns') S.nsOpen = e.target.open; }, true);
-document.addEventListener('input', e => { const t = e.target; if (t.id && !t.dataset.file) S.f[t.id] = t.value; });
+document.addEventListener('input', e => {
+  const t = e.target; if (t.id && !t.dataset.file) S.f[t.id] = t.value;
+  if (t.id === 'psearch') { const q = t.value.trim().toLowerCase(); document.querySelectorAll('.pcard').forEach(c => { c.hidden = !!q && !c.dataset.q.includes(q); }); }
+});
 document.addEventListener('change', async e => {
   const t = e.target;
   if (t.dataset.file && t.files[0]) { const k = t.dataset.file; if (files[k]) URL.revokeObjectURL(files[k].url); files[k] = {file: t.files[0], url: URL.createObjectURL(t.files[0])}; render(); return; }
@@ -1011,6 +1080,8 @@ async function act(a, d) {
     }
     case 'rate-later': S.rateSkip = S.rateSkip || {}; S.rateSkip[d.id] = true; S.toRate = null; delete S.f.stars; break;
     case 'backup': await backup(d.how); break;
+    case 'pview': S.pSel = d.id; S.pData = null; render(); await loadPerson(d.id); render(); scrollTo(0, 0); return;
+    case 'pback': S.pSel = null; S.pData = null; render(); return;
     case 'a-close': {
       const msg = d.how === 'cancel' ? 'متأكد إنك عاوز تلغي المشوار ده؟' : `متأكد إن المشوار خلص واتدفع ${d.how === 'vf' ? 'فودافون كاش' : 'كاش'}؟`;
       if (!confirm(msg)) return;
@@ -1103,9 +1174,10 @@ document.addEventListener('click', async e => {
   if (d.job) { S.f.job = d.job; render(); return; }
   if (d.star) { S.f.stars = +d.star; render(); return; }
   if (d.pf) { S.pFilter = d.pf; render(); return; }
+  if (d.vf) { S.vFilter = d.vf; render(); return; }
   if (d.dpay) { S.f.dpay = d.dpay; render(); return; }
   if (d.cpayx) { S.f.cpayx = d.cpayx; render(); return; }
-  if (d.tab) { S.aTab = d.tab; await loadAdmin(); render(); return; }
+  if (d.tab) { S.aTab = d.tab; S.pSel = null; await loadAdmin(); render(); return; }
   if (d.sel) { S.sel = d.sel; render(); return; }
   if (!d.act || b.disabled) return;
   b.disabled = true;
