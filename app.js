@@ -293,19 +293,55 @@ function render() {
   let s1, s2; try { s1 = a.selectionStart; s2 = a.selectionEnd; } catch (e) {}
   app.className = S.me && S.me.role === 'admin' ? 'wide' : '';
   app.innerHTML = view();
-  $('#whoMe').innerHTML = S.me ? `<span class="rolechip">${roleTxt()}</span><br>${esc(S.me.name || S.me.email)}<br><button data-act="logout">خروج</button>` : '';
+  $('#whoMe').innerHTML = S.me ? `<span class="rolechip">${roleTxt()}</span><br>${esc(S.me.name || S.me.email)}<br>${S.me.name ? `<button data-act="my">👤 حسابي</button> ` : ''}<button data-act="logout">خروج</button>` : '';
   if (id) { const e = document.getElementById(id); if (e && e.tagName !== 'BUTTON') { e.focus(); try { e.setSelectionRange(s1, s2); } catch (x) {} } }
   placeMarker();
 }
 function view() {
   if (!S.me) return login();
-  if (!S.me.name || S.cView === 'join' || (S.me.role !== 'admin' && !S.person)) return onboard();
+  if (!S.me.name || S.cView === 'join' || S.editMe || (S.me.role !== 'admin' && !S.person)) return onboard();
+  if (S.myPage) return myPage();
   if (getPick()) try { localStorage.removeItem(PICK); } catch (x) {}
   if (S.me.role === 'admin') return admin();
   if (S.me.role === 'driver') return pushCard() + (S.me.driver_status === 'approved' ? driver() : driverWait());
   return pushCard() + client();
 }
 
+// ---------- صفحة «حسابي»: كل واحد يشوف بياناته ونشاطه ويعدّلها ----------
+async function loadMy() {
+  const k = S.me.role === 'driver' ? 'driver_id' : 'client_id';
+  const [d, a] = await Promise.all([
+    sb.from('requests').select('id', {count: 'exact', head: true}).eq(k, S.me.id).eq('status', 'done'),
+    sb.from('requests').select('id', {count: 'exact', head: true}).eq(k, S.me.id).in('status', ['open', 'accepted'])
+  ]);
+  S.my = {done: d.count || 0, live: a.count || 0};
+}
+function myPage() {
+  const m = S.me, P = S.person || {}, my = S.my || {}, drv = m.role === 'driver';
+  const tr = (k, v) => v ? `<tr><th>${k}</th><td>${v}</td></tr>` : '';
+  const ag = age(P.birth_date);
+  return `<button class="back" data-act="my-close">→ رجوع</button>
+  <div class="card center"><div class="av" style="width:72px;height:72px;font-size:30px;margin:0 auto 8px">${ini(m.name)}</div>
+    <h2 style="margin:0">${esc(m.name || '')}</h2><p style="margin:6px 0"><span class="tag">${roleTxt()}</span></p><p class="sub" dir="ltr" style="margin:0">${esc(m.email || '')}</p></div>
+  <div class="card"><h3>📊 نشاطك</h3><table class="kv">
+    ${tr('تقييمك', stars(m.rating, m.rating_count))}
+    ${tr(drv ? 'مشاوير وصّلتها' : 'طلبات خلصت', String(my.done ?? '…'))}
+    ${my.live ? tr('شغّالة دلوقتي', String(my.live)) : ''}
+    ${tr('معانا من', m.created_at ? new Date(m.created_at).toLocaleDateString('ar-EG', {day: 'numeric', month: 'long', year: 'numeric'}) : '')}
+    ${drv ? tr('المركبة', `${m.vehicle_type === 'car' ? '🚗' : '🛵'} ${esc(m.vehicle_desc || '')}`) : ''}
+    ${drv ? tr('حالة حسابك', m.driver_status === 'approved' ? '<span class="tag ok">متفعّل ✅</span>' : m.driver_status === 'rejected' ? '<span class="tag warn">اترفض</span>' : '<span class="tag warn">تحت المراجعة</span>') : ''}
+  </table></div>
+  <div class="card"><h3>📝 بياناتك</h3><table class="kv">
+    ${tr('الموبايل', `<span dir="ltr">${esc(m.phone || '')}</span>`)}
+    ${tr('السن', ag != null ? `${ag} سنة` : '')}
+    ${tr('النوع', GENDER[P.gender] || '')}
+    ${tr('ساكن فين', esc(P.area || ''))}
+    ${tr('الحالة الاجتماعية', MARITAL[P.marital] || '')}
+    ${tr('الشغل', P.job ? JOB[P.job] + (P.job_title ? ` (${esc(P.job_title)})` : '') : '')}
+  </table>
+  <p class="hint" style="text-align:start">🔒 بياناتك الشخصية محدش بيشوفها غير إدارة وديها. ${drv ? 'العميل' : 'السواق'} بيشوف اسمك ورقمك بس وقت المشوار</p>
+  <button class="btn alt" data-act="edit-me">✏️ عدّل بياناتك</button></div>`;
+}
 // ---------- إشعارات الموبايل ----------
 // S.push: on = شغالة، off = لسه، denied = اترفضت، ios = محتاج يتنزّل الأول، no = الموبايل مش بيدعمها
 const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -392,15 +428,15 @@ const stars = (p, n) => n > 0 ? `★ ${esc(p)} <small style="color:var(--mute)">
 // ---------- أول مرة: البيانات والتسجيل كسواق ----------
 function onboard() {
   if (S.f.join == null) { const p = getPick(); if (p) { S.f.join = p === 'client' ? 'client' : 'driver'; S.f.rtype = p === 'car' ? 'car' : 'moto'; } }
-  const join = S.cView === 'join' || S.f.join === 'driver';
+  const join = !S.editMe && (S.cView === 'join' || S.f.join === 'driver');
   const cur = join ? (S.f.rtype === 'car' ? 'car' : 'moto') : 'client';
-  const opts = S.cView === 'join' ? ['moto', 'car'] : !S.me.name ? ['client', 'moto', 'car'] : [];
+  const opts = S.editMe ? [] : S.cView === 'join' ? ['moto', 'car'] : !S.me.name ? ['client', 'moto', 'car'] : [];
   const confirmBox = opts.length ? `<div class="pickbox"><b>✔️ اتأكد: انت داخل وديها كـ</b><div class="picks sm">${opts.map(k => `<button class="pick3" data-pick="${k}" aria-pressed="${cur === k}"><span class="pi" aria-hidden="true">${PICKS[k][0]}</span><b>${PICKS[k][1]}</b></button>`).join('')}</div></div>` : '';
   const first = !S.me.name || !S.person;
   const veh = S.f.rtype === 'car' ? 'العربية' : 'الموتوسيكل';
   const P = S.person || {}, g = S.f.gender || P.gender || '', job = S.f.job || P.job || '';
-  return `${S.cView === 'join' ? '<button class="back" data-go="home">→ رجوع</button>' : ''}<div class="card">
-  <h2>${S.cView === 'join' ? 'اشتغل معانا كسواق' : 'كمّل بياناتك'}</h2><p class="sub">${S.cView === 'join' ? 'ابعت بياناتك وصورك، والأدمن هيراجعها' : 'مرة واحدة بس. بياناتك الشخصية محدش بيشوفها غير إدارة وديها، والسواق أو العميل بيشوف اسمك ورقمك بس'}</p>
+  return `${S.editMe ? '<button class="back" data-act="edit-cancel">→ رجوع لحسابي</button>' : S.cView === 'join' ? '<button class="back" data-go="home">→ رجوع</button>' : ''}<div class="card">
+  <h2>${S.editMe ? '✏️ عدّل بياناتك' : S.cView === 'join' ? 'اشتغل معانا كسواق' : 'كمّل بياناتك'}</h2><p class="sub">${S.editMe ? 'غيّر اللي محتاجه ودوس حفظ. بياناتك الشخصية محدش بيشوفها غير إدارة وديها' : S.cView === 'join' ? 'ابعت بياناتك وصورك، والأدمن هيراجعها' : 'مرة واحدة بس. بياناتك الشخصية محدش بيشوفها غير إدارة وديها، والسواق أو العميل بيشوف اسمك ورقمك بس'}</p>
   ${confirmBox}
   <label for="name">الاسم ثلاثي على الأقل</label><input id="name" autocomplete="name" placeholder="مثلاً: محمد أحمد علي" value="${fv('name', S.me.name || '')}">
   <label for="phone">رقم الموبايل</label><input id="phone" type="tel" dir="ltr" autocomplete="tel" value="${fv('phone', S.me.phone || '')}" placeholder="01xxxxxxxxx">
@@ -1177,7 +1213,7 @@ async function act(a, d) {
     case 'logout-full': await sb.auth.signOut(); S.me = null; S.auth = 'email'; S.cur = null; if (ch) sb.removeChannel(ch); break;
     case 'reload': await loadMe(); await loadRole(); break;
     case 'save-profile': {
-      const join = S.cView === 'join' || S.f.join === 'driver';
+      const join = !S.editMe && (S.cView === 'join' || S.f.join === 'driver');
       const name = val('name') || me.name || '', phone = (val('phone') || me.phone || '').replace(/\s/g, '');
       const nParts = name.trim().split(/\s+/);
       if (nParts.length < 3 || nParts.some(x => x.length < 2)) return toast('اكتب اسمك ثلاثي على الأقل (اسمك واسم والدك واسم جدك)');
@@ -1207,7 +1243,9 @@ async function act(a, d) {
       const pe = await sb.from('person').upsert(per);
       if (pe.error) throw pe.error;
       ['bdate', 'area', 'marital', 'jobt', 'gender', 'job'].forEach(k => delete S.f[k]);
-      DOCS.forEach(([k]) => delete files[k]); S.cView = 'home';
+      DOCS.forEach(([k]) => delete files[k]);
+      if (S.editMe) { ['name', 'phone'].forEach(k => delete S.f[k]); S.editMe = false; await loadMe(); await loadRole(); await loadMy(); toast('بياناتك اتحفظت ✅'); break; }
+      S.cView = 'home';
       await loadMe(); await loadRole(); toast(join ? 'بياناتك اتبعتت للمراجعة' : 'أهلاً بيك'); break;
     }
     case 'send-moto': {
@@ -1253,6 +1291,10 @@ async function act(a, d) {
       if (error) throw error;
       ['cfrom', 'cto', 'cnote', 'cprice'].forEach(k => delete S.f[k]); S.cView = 'home'; await loadClient(); toast('طلبك وصل لأصحاب العربيات'); break;
     }
+    case 'my': S.myPage = true; S.editMe = false; scrollTo(0, 0); await loadMy(); break;
+    case 'my-close': S.myPage = false; S.editMe = false; scrollTo(0, 0); break;
+    case 'edit-me': S.editMe = true; ['name', 'phone', 'bdate', 'area', 'marital', 'jobt', 'gender', 'job'].forEach(k => delete S.f[k]); scrollTo(0, 0); break;
+    case 'edit-cancel': S.editMe = false; scrollTo(0, 0); break;
     case 'dep-sent': {
       const half = S.f.dhalf !== 'full', tot = depTotal(S.cur), amt = depAmt(S.cur, half), ref = val('dref');
       if (ref.length < 4) return toast('اكتب رقم عملية التحويل من رسالة فودافون كاش');
