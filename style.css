@@ -197,3 +197,13 @@ th{color:var(--mute);font-weight:500;font-size:14px}
 .bars div{display:grid;grid-template-columns:3em 1fr 2.5em;align-items:center;gap:8px;font-size:.9rem}
 .bars i{display:block;height:10px;border-radius:6px;background:var(--line);overflow:hidden}
 .bars b{display:block;height:100%;background:#f4c542;border-radius:6px}
+
+/* السعر ونسبة وديها */
+.pf{display:flex;gap:10px;align-items:stretch}.pf input{flex:1 1 0;min-width:0}
+.pay-out{flex:1 1 0;display:flex;flex-direction:column;justify-content:center;background:var(--soft);border-radius:12px;padding:6px 12px;font-size:13px;color:var(--mute);line-height:1.3}
+.pay-out b{font-size:19px;color:var(--main)}
+.price small{display:block;font-size:12px;font-weight:400;color:var(--mute);white-space:normal}
+.ok-t{color:var(--ok)!important}
+.cprice{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px;background:var(--soft);border-radius:14px;padding:10px 12px}
+.cprice>div{display:flex;flex-direction:column;line-height:1.3}.cprice b{font-size:22px;color:var(--main)}.cprice small{color:var(--mute);font-size:13px}
+.cprice .btn{margin:0;flex:0 0 auto}
