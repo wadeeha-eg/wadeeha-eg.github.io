@@ -18,7 +18,7 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<!-- شاشة الافتتاح: بتظهر مرة واحدة كل ما التطبيق يتفتح، 5 ثواني أو أقل لو داس تخطي -->
+<!-- شاشة الافتتاح: 10 ثواني أو أقل لو داس تخطي -->
 <div id="splash" aria-label="وديها">
   <button class="sk" type="button">تخطي</button>
   <button class="mu" type="button" aria-label="اقفل الصوت">🔊</button>
@@ -26,6 +26,7 @@
     <svg class="pin" viewBox="0 0 40 52" aria-hidden="true"><path d="M20 2C10 2 3 9.5 3 19c0 12.5 17 31 17 31s17-18.5 17-31C37 9.5 30 2 20 2z" fill="#d9825b"/><circle cx="20" cy="19" r="7" fill="#fff"/></svg>
     <h1>وديها</h1>
     <p>أي حاجة توصلك… وأي مشوار يتوصّل</p>
+    <div class="chips"><span>🛵 توصيل طلبات</span><span>🚗 مشاوير وأفراح</span><span>💵 كاش أو فودافون كاش</span></div>
   </div>
   <div class="car"><svg viewBox="0 0 200 86" aria-hidden="true">
     <path d="M10 62 Q10 46 26 44 L52 42 L74 22 Q80 16 92 16 H140 Q152 16 160 26 L176 44 Q192 46 192 60 V66 H10 Z" fill="#efe6d6"/>
@@ -69,54 +70,64 @@
     played = true;
     var el = (performance.now() - t0) / 1000, now = ctx.currentTime;
     var at = function (sec) { return now + sec - el; };
+    var T = function (sec) { return Math.max(now + 0.01, at(sec)); };
     master = ctx.createGain(); master.gain.value = 0.32; master.connect(ctx.destination);
-    // صوت الموتوسيكل: بيقرّب ويعلى وبعدين يبعد
-    if (el < 2.3) {
+    // صوت موتوسيكل بيعدّي: بيقرّب ويعلى وبعدين يبعد (من a لـ c، أعلى صوت عند b)
+    function engine(a, b, c, vol) {
+      if (el > c - 0.2) return;
       var lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 900;
       var g = ctx.createGain(), trem = ctx.createGain(), lfo = ctx.createOscillator(), lfoG = ctx.createGain();
-      g.gain.setValueAtTime(0.0001, Math.max(now, at(0.1)));
-      g.gain.exponentialRampToValueAtTime(0.9, Math.max(now + 0.05, at(1.0)));
-      g.gain.exponentialRampToValueAtTime(0.0001, Math.max(now + 0.1, at(2.4)));
+      g.gain.setValueAtTime(0.0001, T(a));
+      g.gain.exponentialRampToValueAtTime(vol, T(b));
+      g.gain.exponentialRampToValueAtTime(0.0001, T(c));
       lfo.frequency.value = 28; lfoG.gain.value = 0.45; trem.gain.value = 0.55;
       lfo.connect(lfoG); lfoG.connect(trem.gain);
       [[1, 'sawtooth'], [1.5, 'square']].forEach(function (o) {
         var osc = ctx.createOscillator(), og = ctx.createGain(); osc.type = o[1]; og.gain.value = o[0] === 1 ? 0.5 : 0.12;
-        osc.frequency.setValueAtTime(70 * o[0], now);
-        osc.frequency.linearRampToValueAtTime(125 * o[0], Math.max(now + 0.05, at(1.0)));
-        osc.frequency.linearRampToValueAtTime(82 * o[0], Math.max(now + 0.1, at(2.4)));
-        osc.connect(og); og.connect(trem); osc.start(now); osc.stop(at(2.5));
+        osc.frequency.setValueAtTime(70 * o[0], T(a));
+        osc.frequency.linearRampToValueAtTime(125 * o[0], T(b));
+        osc.frequency.linearRampToValueAtTime(82 * o[0], T(c));
+        osc.connect(og); og.connect(trem); osc.start(T(a)); osc.stop(T(c + 0.1));
       });
-      trem.connect(lp); lp.connect(g); g.connect(master); lfo.start(now); lfo.stop(at(2.5));
+      trem.connect(lp); lp.connect(g); g.connect(master); lfo.start(T(a)); lfo.stop(T(c + 0.1));
     }
     // كلاكس العربية: بيب بيب
-    [1.55, 1.8].forEach(function (b) {
+    function horn(b) {
       if (b < el) return;
       var hg = ctx.createGain(), hl = ctx.createBiquadFilter(); hl.type = 'lowpass'; hl.frequency.value = 1800;
       hg.gain.setValueAtTime(0.0001, at(b)); hg.gain.exponentialRampToValueAtTime(0.22, at(b + 0.02));
       hg.gain.setValueAtTime(0.22, at(b + 0.13)); hg.gain.exponentialRampToValueAtTime(0.0001, at(b + 0.17));
       [415, 523].forEach(function (f) { var o = ctx.createOscillator(); o.type = 'square'; o.frequency.value = f; o.connect(hl); o.start(at(b)); o.stop(at(b + 0.2)); });
       hl.connect(hg); hg.connect(master);
-    });
-    // رنّة ظهور اسم وديها
-    [[2.7, 784], [2.84, 1047], [2.98, 1319], [3.12, 1568]].forEach(function (n) {
-      if (n[0] < el) return;
-      var o = ctx.createOscillator(), cg = ctx.createGain(); o.type = 'sine'; o.frequency.value = n[1];
-      cg.gain.setValueAtTime(0.0001, at(n[0])); cg.gain.exponentialRampToValueAtTime(0.35, at(n[0] + 0.015));
-      cg.gain.exponentialRampToValueAtTime(0.0001, at(n[0] + 1.1));
-      o.connect(cg); cg.connect(master); o.start(at(n[0])); o.stop(at(n[0] + 1.2));
-    });
+    }
+    // نغمة رنّانة
+    function tone(t, f, vol, len) {
+      if (t < el) return;
+      var o = ctx.createOscillator(), cg = ctx.createGain(); o.type = 'sine'; o.frequency.value = f;
+      cg.gain.setValueAtTime(0.0001, at(t)); cg.gain.exponentialRampToValueAtTime(vol, at(t + 0.015));
+      cg.gain.exponentialRampToValueAtTime(0.0001, at(t + len));
+      o.connect(cg); cg.connect(master); o.start(at(t)); o.stop(at(t + len + 0.1));
+    }
+    engine(0.2, 1.7, 3.4, 0.9);            // الموتوسيكل بيعدّي
+    horn(3.0); horn(3.25);                  // العربية بتعدّي وبتكلكس
+    [[4.8, 784], [4.94, 1047], [5.08, 1319], [5.22, 1568]].forEach(function (n) { tone(n[0], n[1], 0.35, 1.1); }); // ظهور اسم وديها
+    [6.0, 6.4, 6.8].forEach(function (t, i) { tone(t, [1047, 1175, 1319][i], 0.18, 0.35); }); // المميزات بتظهر واحدة واحدة
+    engine(7.2, 8.4, 9.7, 0.6);             // الموتوسيكل راجع تاني
   }
   function hush() { if (master && ctx) { try { master.gain.setTargetAtTime(0, ctx.currentTime, 0.08); } catch (e) {} } if (ctx) setTimeout(function () { ctx.close().catch(function () {}); ctx = null; }, 500); }
-  function wake() { if (muted || played) return; try { ctx = ctx || new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return; } if (ctx.state === 'running') play(); else ctx.resume().then(play).catch(function () {}); }
+  function wake() { if (muted || played || !s.isConnected) return; try { ctx = ctx || new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return; } if (ctx.state === 'running') play(); else ctx.resume().then(play).catch(function () {}); }
   wake(); // لو المتصفح سمح يشتغل لوحده
-  s.addEventListener('pointerdown', function (e) { if (e.target.closest('.sk,.mu')) return; wake(); });
+  // على الموبايل المتصفح بيسمح بالصوت بعد ما الصباع يتشال من الشاشة (touchend/click)، مش أول ما يلمسها
+  ['touchend', 'pointerup', 'click', 'keydown'].forEach(function (ev) {
+    document.addEventListener(ev, function (e) { if (e.target.closest && e.target.closest('.sk,.mu')) return; wake(); }, {capture: true, passive: true});
+  });
   mb.onclick = function () {
     muted = !muted; try { localStorage.setItem(MUTE, muted ? '1' : '0'); } catch (e) {}
     paint(); if (muted) { hush(); played = true; } else { played = false; wake(); }
   };
   var done = function () { if (!s.isConnected) return; hush(); s.classList.add('out'); setTimeout(function () { s.remove(); }, 450); };
   s.querySelector('.sk').onclick = done;
-  setTimeout(done, matchMedia('(prefers-reduced-motion: reduce)').matches ? 1300 : 4700);
+  setTimeout(done, matchMedia('(prefers-reduced-motion: reduce)').matches ? 2000 : 9600);
 })();
 </script>
 <header>
