@@ -18,6 +18,46 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<!-- شاشة الافتتاح: بتظهر مرة واحدة كل ما التطبيق يتفتح، 5 ثواني أو أقل لو داس تخطي -->
+<div id="splash" aria-label="وديها">
+  <button class="sk" type="button">تخطي</button>
+  <div class="brand">
+    <svg class="pin" viewBox="0 0 40 52" aria-hidden="true"><path d="M20 2C10 2 3 9.5 3 19c0 12.5 17 31 17 31s17-18.5 17-31C37 9.5 30 2 20 2z" fill="#d9825b"/><circle cx="20" cy="19" r="7" fill="#fff"/></svg>
+    <h1>وديها</h1>
+    <p>أي حاجة توصلك… وأي مشوار يتوصّل</p>
+  </div>
+  <div class="car"><svg viewBox="0 0 200 86" aria-hidden="true">
+    <path d="M10 62 Q10 46 26 44 L52 42 L74 22 Q80 16 92 16 H140 Q152 16 160 26 L176 44 Q192 46 192 60 V66 H10 Z" fill="#efe6d6"/>
+    <path d="M80 26 Q84 22 92 22 H112 V42 H64 Z M118 22 H138 Q146 22 152 30 L162 42 H118 Z" fill="#9fd3d6"/>
+    <path d="M14 54 H188" stroke="#d9825b" stroke-width="4"/><rect x="7" y="49" width="9" height="6" rx="2" fill="#f4c542"/>
+    <g class="w ccw"><circle cx="50" cy="66" r="15" fill="#1d2b2c"/><circle cx="50" cy="66" r="6" fill="#e7eeec"/><path d="M50 55v22M39 66h22" stroke="#1d2b2c" stroke-width="2.5"/></g>
+    <g class="w ccw"><circle cx="154" cy="66" r="15" fill="#1d2b2c"/><circle cx="154" cy="66" r="6" fill="#e7eeec"/><path d="M154 55v22M143 66h22" stroke="#1d2b2c" stroke-width="2.5"/></g>
+  </svg></div>
+  <div class="moto"><svg viewBox="0 -8 186 98" aria-hidden="true">
+    <path class="sp" d="M150 36h26M158 50h20M150 64h24" stroke="#ffffffaa" stroke-width="3.5" stroke-linecap="round"/>
+    <g transform="translate(160 0) scale(-1 1)">
+      <path d="M78 36 L86 14" stroke="#1d2b2c" stroke-width="10" stroke-linecap="round"/>
+      <path d="M86 18 L112 24" stroke="#1d2b2c" stroke-width="6" stroke-linecap="round"/>
+      <circle cx="88" cy="7" r="10" fill="#f4c542"/><path d="M90 4h8" stroke="#1d2b2c" stroke-width="3" stroke-linecap="round"/>
+      <path d="M35 66 L60 46 H100 L125 66" stroke="#efe6d6" stroke-width="7" fill="none" stroke-linecap="round"/>
+      <path d="M52 46 Q56 30 82 32 H104 Q112 40 108 52 H64 Z" fill="#d9825b"/>
+      <path d="M104 32 L118 18 H128" stroke="#efe6d6" stroke-width="6" fill="none" stroke-linecap="round"/>
+      <rect x="18" y="16" width="38" height="30" rx="5" fill="#efe6d6"/><path d="M30 32 h14" stroke="#2c6e73" stroke-width="4" stroke-linecap="round"/>
+      <g class="w cw"><circle cx="35" cy="66" r="17" fill="#1d2b2c"/><circle cx="35" cy="66" r="8" fill="#e7eeec"/><path d="M35 54v24M23 66h24" stroke="#1d2b2c" stroke-width="2.5"/></g>
+      <g class="w cw"><circle cx="125" cy="66" r="17" fill="#1d2b2c"/><circle cx="125" cy="66" r="8" fill="#e7eeec"/><path d="M125 54v24M113 66h24" stroke="#1d2b2c" stroke-width="2.5"/></g>
+    </g>
+  </svg></div>
+  <div class="road"></div>
+</div>
+<script>
+(function () {
+  var s = document.getElementById('splash');
+  try { if (sessionStorage.getItem('wadeeha-splash')) { s.remove(); return; } sessionStorage.setItem('wadeeha-splash', '1'); } catch (e) {}
+  var done = function () { if (!s.isConnected) return; s.classList.add('out'); setTimeout(function () { s.remove(); }, 450); };
+  s.querySelector('.sk').onclick = done;
+  setTimeout(done, matchMedia('(prefers-reduced-motion: reduce)').matches ? 1300 : 4700);
+})();
+</script>
 <header>
   <div class="top">
     <svg viewBox="0 0 160 90" aria-hidden="true">

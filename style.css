@@ -69,6 +69,38 @@ input:focus,select:focus,textarea:focus,button:focus-visible{outline:3px solid c
 .ns summary{cursor:pointer;color:var(--bad);font-weight:600;font-size:15px;padding:6px 0}
 .ns textarea{margin-top:6px}
 .who2{margin:6px 0;font-size:14px;line-height:1.9}
+.seg.wrap{flex-wrap:wrap}.seg.wrap button{flex:1 1 40%}
+.stars{display:flex;gap:6px;justify-content:center;margin:6px 0 4px;direction:ltr}
+.stars button{background:none;border:0;font-size:38px;line-height:1;cursor:pointer;color:var(--line);padding:2px 4px}
+.stars button[aria-pressed="true"]{color:#e8a93a}
+.rs{color:#e8a93a;letter-spacing:1px;direction:ltr}.rs i{color:var(--line);font-style:normal}
+/* ---------- شاشة الافتتاح ---------- */
+#splash{position:fixed;inset:0;z-index:100;overflow:hidden;color:#fff;background:radial-gradient(circle at 50% 38%,#3d9095 0,#24636a 55%,#173f44 100%);transition:opacity .45s ease}
+#splash.out{opacity:0;pointer-events:none}
+#splash .sk{position:absolute;top:max(16px,env(safe-area-inset-top));left:16px;z-index:2;background:#ffffff1f;color:#fff;border:1px solid #ffffff4d;border-radius:99px;padding:7px 18px;font:inherit;font-size:14px;cursor:pointer}
+#splash .brand{position:absolute;inset-inline:0;top:24%;text-align:center;opacity:0;transform:scale(.6);animation:spPop .8s cubic-bezier(.2,1.5,.4,1) 2.6s forwards}
+#splash .brand h1{margin:6px 0 4px;font-size:64px;font-weight:700;letter-spacing:0;text-shadow:0 6px 24px #0004}
+#splash .brand p{margin:0;font-size:17px;opacity:0;animation:spFade .6s ease 3.3s forwards}
+#splash .pin{width:46px;height:60px;display:block;margin:auto;transform:translateY(-140px);animation:spDrop .7s cubic-bezier(.3,1.6,.5,1) 2.5s forwards}
+#splash .road{position:absolute;left:0;right:0;bottom:21%;height:5px;border-radius:3px;background:repeating-linear-gradient(90deg,#ffffffb3 0 36px,transparent 36px 72px);animation:spRoad .45s linear infinite}
+#splash .road::before{content:"";position:absolute;left:0;right:0;top:-26px;height:1px;background:#ffffff26}
+#splash .moto,#splash .car{position:absolute;right:-220px;will-change:transform}
+#splash .moto{bottom:calc(21% + 2px);width:170px;animation:spDrive 2.5s cubic-bezier(.35,.05,.3,1) .15s forwards}
+#splash .moto svg{animation:spBob .28s ease-in-out infinite alternate}
+#splash .car{bottom:calc(21% + 30px);width:150px;opacity:.85;animation:spDrive 2.7s cubic-bezier(.35,.05,.3,1) .75s forwards}
+#splash .w{transform-box:fill-box;transform-origin:center}
+#splash .w.cw{animation:spSpin .35s linear infinite}
+#splash .w.ccw{animation:spSpin .35s linear infinite reverse}
+#splash .sp{animation:spFlick .18s steps(2) infinite}
+@keyframes spDrive{to{transform:translateX(calc(-100vw - 280px))}}
+@keyframes spBob{to{transform:translateY(-3px) rotate(-1.2deg)}}
+@keyframes spSpin{to{transform:rotate(360deg)}}
+@keyframes spRoad{to{background-position:72px 0}}
+@keyframes spFlick{50%{opacity:.35}}
+@keyframes spPop{to{opacity:1;transform:none}}
+@keyframes spFade{to{opacity:.92}}
+@keyframes spDrop{to{transform:none}}
+@media (prefers-reduced-motion:reduce){#splash .moto,#splash .car{display:none}#splash .road{animation:none}#splash .brand,#splash .brand p,#splash .pin{animation:none;opacity:1;transform:none}}
 .card.push{border-color:var(--main);background:var(--soft)}
 .card.push .sub{margin:4px 0 10px}
 .install{position:fixed;inset-inline:12px;bottom:12px;max-width:520px;margin:auto;background:var(--card,#fff);color:var(--ink);border:1px solid var(--line,#0001);padding:12px 14px;border-radius:16px;z-index:8;box-shadow:0 8px 24px #0002;display:flex;gap:12px;align-items:center}

@@ -69,8 +69,17 @@ async function sign(bucket, paths) {
 }
 
 // ---------- تحميل البيانات ----------
-const DRV = 'driver:profiles!offers_driver_id_fkey(id,name,vehicle_desc,rating,phone)';
-const RDRV = 'driver:profiles!requests_driver_id_fkey(id,name,vehicle_desc,rating,phone)';
+const DRV = 'driver:profiles!offers_driver_id_fkey(id,name,vehicle_desc,rating,rating_count,phone)';
+const RDRV = 'driver:profiles!requests_driver_id_fkey(id,name,vehicle_desc,rating,rating_count,phone)';
+// آخر مشوار خلص في آخر 7 أيام ولسه متقيّمش
+async function findToRate(list) {
+  S.rateSkip = S.rateSkip || {};
+  const recent = list.filter(r => r.status === 'done' && r.done_at && Date.now() - new Date(r.done_at) < 7 * 864e5 && !S.rateSkip[r.id]);
+  if (!recent.length) return S.toRate = null;
+  const {data} = await sb.from('ratings').select('request_id').in('request_id', recent.map(r => r.id));
+  const rated = new Set((data || []).map(x => x.request_id));
+  S.toRate = recent.sort((a, b) => new Date(b.done_at) - new Date(a.done_at)).find(r => !rated.has(r.id)) || null;
+}
 const RCLI = 'client:profiles!requests_client_id_fkey(id,name,phone)';
 
 async function loadMe() {
@@ -78,6 +87,8 @@ async function loadMe() {
   if (!user) { S.me = null; return; }
   const {data} = await sb.from('profiles').select('*').eq('id', user.id).single();
   S.me = data;
+  const pr = await sb.from('person').select('*').eq('id', user.id).maybeSingle();
+  S.person = pr.data || null;
   const st = await sb.from('settings').select('*').single();
   if (st.data) S.settings = st.data;
 }
@@ -94,6 +105,7 @@ async function loadClient() {
   S.history = list.filter(r => r.status === 'done' && r !== S.cur).slice(0, 8);
   const dc = await sb.from('requests').select('id', {count: 'exact', head: true}).eq('client_id', S.me.id).eq('status', 'done');
   S.myDone = dc.count || 0;
+  await findToRate(list);
   S.offers = [];
   if (S.cur && S.cur.status === 'open') {
     const o = await sb.from('offers').select('*,' + DRV).eq('request_id', S.cur.id).order('price');
@@ -109,13 +121,16 @@ async function loadDriver() {
     sb.from('requests').select('*').eq('status', 'open').eq('kind', S.me.vehicle_type).gte('created_at', since).order('created_at', {ascending: false}),
     sb.from('requests').select('*,' + RCLI).eq('driver_id', S.me.id).eq('status', 'accepted').order('accepted_at').limit(1),
     sb.from('offers').select('request_id,price').eq('driver_id', S.me.id).gte('created_at', since),
-    sb.from('requests').select('*').eq('driver_id', S.me.id).eq('status', 'done').gte('done_at', a).lt('done_at', b).order('done_at'),
+    sb.from('requests').select('*,' + RCLI).eq('driver_id', S.me.id).eq('status', 'done').gte('done_at', new Date(Date.now() - 7 * 864e5).toISOString()).order('done_at'),
     sb.from('settlements').select('*').eq('driver_id', S.me.id).order('day', {ascending: false}).limit(14)
   ]);
   S.open = open.data || [];
   S.cur = (cur.data || [])[0] || null;
   S.myOffers = Object.fromEntries((mine.data || []).map(o => [o.request_id, o.price]));
-  S.today = today.data || [];
+  const week = today.data || [];
+  const ta = new Date(a), tb = new Date(b);
+  S.today = week.filter(t => { const x = new Date(t.done_at); return x >= ta && x < tb; });
+  await findToRate(week);
   S.settlements = setl.data || [];
   await loadUpdates();
 }
@@ -124,7 +139,10 @@ async function loadAdmin() {
   const all = p.data || [];
   S.pending = all.filter(d => d.driver_status === 'pending');
   S.drivers = all.filter(d => d.driver_status !== 'pending');
-  if (S.aTab === 'pending') await sign('docs', S.pending.flatMap(d => Object.values(d.docs || {})));
+  if (S.aTab === 'pending') {
+    await sign('docs', S.pending.flatMap(d => Object.values(d.docs || {})));
+    if (S.pending.length) { const pe = await sb.from('person').select('*').in('id', S.pending.map(p => p.id)); S.personMap = Object.assign(S.personMap || {}, Object.fromEntries((pe.data || []).map(x => [x.id, x]))); }
+  }
   if (S.aTab === 'live') {
     const J = '*,' + RDRV + ',' + RCLI;
     const [l, u, dn, cx, of] = await Promise.all([
@@ -136,6 +154,14 @@ async function loadAdmin() {
     ]);
     S.live = l.data || []; S.unpaid = u.data || []; S.doneList = dn.data || []; S.cxList = cx.data || [];
     S.offerCount = {}; (of.data || []).forEach(o => S.offerCount[o.request_id] = (S.offerCount[o.request_id] || 0) + 1);
+  }
+  if (S.aTab === 'people') {
+    const [pp, pe, ra] = await Promise.all([
+      sb.from('profiles').select('*').neq('role', 'admin').not('name', 'is', null).order('created_at', {ascending: false}).limit(500),
+      sb.from('person').select('*').limit(2000),
+      sb.from('ratings').select('*,from:profiles!ratings_from_id_fkey(name,role),to:profiles!ratings_to_id_fkey(name,role)').order('created_at', {ascending: false}).limit(30)
+    ]);
+    S.people = pp.data || []; S.personMap = Object.fromEntries((pe.data || []).map(x => [x.id, x])); S.ratingsList = ra.data || [];
   }
   if (S.aTab === 'warn') {
     const [c, n] = await Promise.all([
@@ -198,7 +224,7 @@ function render() {
 }
 function view() {
   if (!S.me) return login();
-  if (!S.me.name || S.cView === 'join') return onboard();
+  if (!S.me.name || S.cView === 'join' || (S.me.role !== 'admin' && !S.person)) return onboard();
   if (S.me.role === 'admin') return admin();
   if (S.me.role === 'driver') return pushCard() + (S.me.driver_status === 'approved' ? driver() : driverWait());
   return pushCard() + client();
@@ -240,8 +266,23 @@ async function stopPush() {
 }
 
 // ---------- الدخول ----------
+// اللي خرج وراجع خلال 3 أيام بيدخل من غير كود (الجلسة بتفضل محفوظة على الموبايل ده بس)
+const SAVED = 'wadeeha-saved', SAVE_DAYS = 3;
+function getSaved() {
+  try { const s = JSON.parse(localStorage.getItem(SAVED) || 'null'); if (s && s.rt && Date.now() - s.at < SAVE_DAYS * 864e5) return s; } catch (e) {}
+  localStorage.removeItem(SAVED); return null;
+}
+async function quickIn(s) {
+  const {data, error} = await sb.auth.refreshSession({refresh_token: s.rt});
+  localStorage.removeItem(SAVED);
+  if (error || !data.session) { console.error(error); S.f.email = s.email; toast('محتاجين كود جديد المرة دي، دوس «ابعتلي كود الدخول»'); return false; }
+  await start(); return true;
+}
 function login() {
-  if (S.auth === 'email') return `<div class="card"><h2>أهلاً بيك في وديها</h2><p class="sub">اكتب إيميلك وهنبعتلك كود تدخل بيه، من غير باسورد. أول مرة بس، وبعد كده هتفضل داخل على طول</p>
+  const sv = S.auth === 'email' ? getSaved() : null;
+  const quick = sv ? `<div class="card push center"><b>أهلاً تاني${sv.name ? ' يا ' + esc(sv.name.split(' ')[0]) : ''} 👋</b><p class="sub" dir="ltr">${esc(sv.email)}</p>
+    <button class="btn" data-act="quick-in">ادخل على طول</button><button class="back" data-act="forget" style="margin-top:8px">مش انت؟ ادخل بحساب تاني</button></div>` : '';
+  if (S.auth === 'email') return quick + `<div class="card"><h2>أهلاً بيك في وديها</h2><p class="sub">اكتب إيميلك وهنبعتلك كود تدخل بيه، من غير باسورد. أول مرة بس، وبعد كده هتفضل داخل على طول</p>
     <label for="email">الإيميل</label><input id="email" type="email" dir="ltr" autocomplete="email" value="${fv('email')}" placeholder="name@gmail.com">
     <button class="btn" data-act="send-code">ابعتلي كود الدخول</button>
     ${CFG.google ? `<div class="or"><span>أو</span></div><button class="btn google" data-act="google"><svg viewBox="0 0 48 48" width="22" height="22" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg> ادخل بحساب جوجل</button><p class="hint">لو جوجل طلب باسورد ومش فاكره، ارجع واستخدم كود الإيميل، هيوصلك على Gmail</p>` : ''}</div>`;
@@ -251,16 +292,32 @@ function login() {
     <div class="row" style="margin-top:10px"><button class="back" data-act="resend">ابعت الكود تاني</button><button class="back" data-act="change-email">غيّر الإيميل</button></div></div>`;
 }
 
+// ---------- البيانات الشخصية ----------
+const GENDER = {male: 'ذكر', female: 'أنثى'};
+const MARITAL = {single: 'أعزب / آنسة', married: 'متجوز / متجوزة', divorced: 'مطلّق / مطلّقة', widowed: 'أرمل / أرملة'};
+const JOB = {working: 'بشتغل', student: 'طالب', housewife: 'ربة منزل', none: 'مش بشتغل'};
+const JOB3 = {working: 'بيشتغل', student: 'طالب', housewife: 'ربة منزل', none: 'مش بيشتغل'};
+const age = b => { if (!b) return null; const d = new Date(b), n = new Date(); let a = n.getFullYear() - d.getFullYear(); if (n.getMonth() < d.getMonth() || (n.getMonth() === d.getMonth() && n.getDate() < d.getDate())) a--; return a; };
+const ageTxt = b => { const a = age(b); return a != null && a >= 0 ? `<p class="hint" style="text-align:start">سنك ${a} سنة</p>` : ''; };
+const stars = (p, n) => n > 0 ? `★ ${esc(p)} <small style="color:var(--mute)">(${n})</small>` : '<span class="tag">جديد</span>';
+
 // ---------- أول مرة: البيانات والتسجيل كسواق ----------
 function onboard() {
   const join = S.cView === 'join' || S.f.join === 'driver';
-  const first = !S.me.name;
+  const first = !S.me.name || !S.person;
   const veh = S.f.rtype === 'car' ? 'العربية' : 'الموتوسيكل';
+  const P = S.person || {}, g = S.f.gender || P.gender || '', job = S.f.job || P.job || '';
   return `${S.cView === 'join' ? '<button class="back" data-go="home">→ رجوع</button>' : ''}<div class="card">
-  <h2>${first ? 'كمّل بياناتك' : 'اشتغل معانا كسواق'}</h2><p class="sub">${first ? 'مرة واحدة بس، علشان السواق أو العميل يعرف يكلمك' : 'ابعت بياناتك وصورك، والأدمن هيراجعها'}</p>
+  <h2>${S.cView === 'join' ? 'اشتغل معانا كسواق' : 'كمّل بياناتك'}</h2><p class="sub">${S.cView === 'join' ? 'ابعت بياناتك وصورك، والأدمن هيراجعها' : 'مرة واحدة بس. بياناتك الشخصية محدش بيشوفها غير إدارة وديها، والسواق أو العميل بيشوف اسمك ورقمك بس'}</p>
   <label for="name">الاسم بالكامل</label><input id="name" autocomplete="name" value="${fv('name', S.me.name || '')}">
   <label for="phone">رقم الموبايل</label><input id="phone" type="tel" dir="ltr" autocomplete="tel" value="${fv('phone', S.me.phone || '')}" placeholder="01xxxxxxxxx">
-  ${first && S.cView !== 'join' ? `<label>هتستخدم وديها إزاي؟</label><div class="seg"><button data-join="client" aria-pressed="${!join}">عاوز أطلب</button><button data-join="driver" aria-pressed="${join}">عاوز أشتغل سواق</button></div>` : ''}
+  <label for="bdate">تاريخ الميلاد</label><input id="bdate" type="date" min="1930-01-01" max="${dstr(new Date())}" value="${fv('bdate', P.birth_date || '')}">${ageTxt(S.f.bdate || P.birth_date)}
+  <label>النوع</label><div class="seg"><button data-gender="male" aria-pressed="${g === 'male'}">ذكر</button><button data-gender="female" aria-pressed="${g === 'female'}">أنثى</button></div>
+  <label for="area">ساكن فين؟</label><input id="area" value="${fv('area', P.area || '')}" placeholder="اسم المدينة أو القرية">
+  <label for="marital">الحالة الاجتماعية</label><select id="marital"><option value="">اختار</option>${Object.entries(MARITAL).map(([k, l]) => `<option value="${k}" ${(S.f.marital || P.marital) === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+  <label>بتعمل إيه؟</label><div class="seg wrap">${Object.entries(JOB).map(([k, l]) => `<button data-job="${k}" aria-pressed="${job === k}">${l}</button>`).join('')}</div>
+  ${job === 'working' ? `<label for="jobt">شغلتك إيه؟ (اختياري)</label><input id="jobt" value="${fv('jobt', P.job_title || '')}" placeholder="مثلاً: مدرس، نجار، موظف">` : ''}
+  ${!S.me.name && S.cView !== 'join' ? `<label>هتستخدم وديها إزاي؟</label><div class="seg"><button data-join="client" aria-pressed="${!join}">عاوز أطلب</button><button data-join="driver" aria-pressed="${join}">عاوز أشتغل سواق</button></div>` : ''}
   ${join ? `<label for="rtype">هتشتغل بإيه؟</label><select id="rtype"><option value="moto">موتوسيكل</option><option value="car" ${S.f.rtype === 'car' ? 'selected' : ''}>عربية</option></select>
   <label for="rveh">نوع ولون ${veh}</label><input id="rveh" value="${fv('rveh')}" placeholder="مثلاً: هوجن أحمر">
   <label>الصور المطلوبة</label><p class="sub" style="margin:0">صوّر بوضوح، والصور دي محدش هيشوفها غير الأدمن</p>
@@ -331,7 +388,7 @@ function client() {
   if (!r && S.me.blocked) return `<div class="card center"><h2>حسابك موقوف مؤقتاً</h2><p class="sub">السواقين بلّغوا إنك مردّتش أو لغيت بعد ما اتفقتوا. علشان تقدر تطلب تاني كلّم إدارة وديها</p>
     <a class="btn" href="https://wa.me/${intl(S.settings.vf_number)}" target="_blank" rel="noopener">كلّم الإدارة واتساب</a></div>`;
   const warn = S.me.strikes > 0 && !S.me.blocked ? `<div class="card push"><b>⚠️ خد بالك</b><p class="sub" style="margin-bottom:0">سواق بلّغ قبل كده إنك مردّتش أو لغيت بعد الاتفاق. لو اتكررت مرة كمان حسابك هيتوقف</p></div>` : '';
-  if (!r) return warn + clientHome();
+  if (!r) return warn + (S.toRate && (!S.cView || S.cView === 'home') ? rateCard(S.toRate, 'السواق ' + (S.toRate.driver?.name || '')) : '') + clientHome();
   return clientTrip(r);
 }
 function clientHome() {
@@ -347,7 +404,7 @@ function clientTrip(r) {
   if (r.status === 'open') return `<div class="card center"><h2>بندوّر على ${r.kind === 'car' ? 'عربية' : 'سواق'}…</h2>
     <p class="sub">طلبك وصل لكل ${r.kind === 'car' ? 'أصحاب العربيات' : 'الموتوسيكلات'} المتاحين، وهيبعتولك أسعارهم</p><div class="dots"><i></i><i></i><i></i></div>${route(r)}</div>
     <h3>العروض اللي وصلت (${S.offers.length})</h3>
-    ${S.offers.length ? S.offers.map(o => `<div class="offer"><div class="av">${ini(o.driver?.name)}</div><div class="who"><b>${esc(o.driver?.name)}</b><small>${esc(o.driver?.vehicle_desc)} · ★ ${esc(o.driver?.rating)}</small></div><div class="price">${money(o.price)}</div><button class="btn sm" data-act="accept" data-id="${esc(o.id)}">موافق</button></div>`).join('') : '<p class="empty">لسه مفيش عروض. هيجيلك إشعار أول ما عرض يوصل</p>'}
+    ${S.offers.length ? S.offers.map(o => `<div class="offer"><div class="av">${ini(o.driver?.name)}</div><div class="who"><b>${esc(o.driver?.name)}</b><small>${esc(o.driver?.vehicle_desc)} · ${stars(o.driver?.rating, o.driver?.rating_count)}</small></div><div class="price">${money(o.price)}</div><button class="btn sm" data-act="accept" data-id="${esc(o.id)}">موافق</button></div>`).join('') : '<p class="empty">لسه مفيش عروض. هيجيلك إشعار أول ما عرض يوصل</p>'}
     <button class="btn bad" data-act="cancel">إلغاء الطلب</button>`;
   const d = r.driver || {}, labels = stageLabels(r);
   const dep = r.status === 'accepted' && r.need_deposit && !r.deposit_ok ? `<div class="card push"><b>💵 حوّل تمن الحاجة للسواق الأول</b>
@@ -402,9 +459,17 @@ function stageMsg(q) {
   if (q.stage === 1) return q.kind === 'car' ? 'وصلت واتحركنا' : q.mode === 'send' ? 'استلمت الحاجة ورايح بيها' : 'اشتريت الطلب وجايلك';
   return q.kind === 'car' ? 'وصلنا، الحجز خلص' : 'وصلت، الطلب اتسلّم';
 }
+// التقييم بعد المشوار (للطرفين)
+function rateCard(r, name) {
+  const s = S.f.stars || 0;
+  return `<div class="card push"><b>⭐ قيّم ${esc(name)}</b><p class="sub">${esc(r.from_text)} ← ${esc(r.to_text)} · ${money(r.price)}</p>
+    <div class="stars" role="group" aria-label="التقييم">${[1, 2, 3, 4, 5].map(i => `<button data-star="${i}" aria-pressed="${i <= s}" aria-label="${i} من 5">★</button>`).join('')}</div>
+    ${s ? `<input id="rcmt" value="${fv('rcmt')}" placeholder="${s <= 3 ? 'إيه اللي مكانش كويس؟ (اختياري)' : 'عاوز تقول حاجة؟ (اختياري)'}">` : ''}
+    <div class="row" style="align-items:center"><button class="btn" data-act="rate" data-id="${esc(r.id)}" ${s ? '' : 'disabled'}>ابعت التقييم</button><button class="back" data-act="rate-later" data-id="${esc(r.id)}" style="flex:0 0 auto">بعدين</button></div></div>`;
+}
 // تاريخ العميل اللي بيظهر للسواق (أرقام بس، من غير رقمه ولا إيميله)
 function trust(r) {
-  const t = r.c_strikes > 0 ? `<span class="tag bad">⚠️ مردّش قبل كده ${r.c_strikes === 1 ? 'مرة' : r.c_strikes + ' مرات'}</span>` : '';
+  const t = (r.c_rating ? `<span class="tag">★ ${esc(r.c_rating)}</span> ` : '') + (r.c_strikes > 0 ? `<span class="tag bad">⚠️ مردّش قبل كده ${r.c_strikes === 1 ? 'مرة' : r.c_strikes + ' مرات'}</span>` : '');
   return (r.c_done > 0 ? `<span class="tag ok">✅ ${r.c_done} ${r.c_done === 1 ? 'مشوار خلص' : 'مشاوير خلصت'}</span>` : '<span class="tag">🆕 عميل جديد</span>') + ' ' + t;
 }
 function confirmBox(q) {
@@ -423,8 +488,9 @@ function noShowBox() {
 function driver() {
   const me = S.me, q = S.cur;
   const lab = q && (q.kind === 'car' ? ['وصلت للعميل واتحركنا', 'الحجز خلص'] : q.mode === 'send' ? ['استلمت الحاجة', 'سلّمت الحاجة'] : ['اشتريت الطلب', 'وصّلت الطلب']);
-  return `<div class="card"><div class="row"><div class="av" style="flex:0 0 auto">${ini(me.name)}</div><div style="flex:3"><b>${esc(me.name)}</b><br><small style="color:var(--mute)">${me.vehicle_type === 'car' ? 'عربية' : 'موتوسيكل'} · ${esc(me.vehicle_desc)} · ★ ${esc(me.rating)}</small></div></div>
+  return `<div class="card"><div class="row"><div class="av" style="flex:0 0 auto">${ini(me.name)}</div><div style="flex:3"><b>${esc(me.name)}</b><br><small style="color:var(--mute)">${me.vehicle_type === 'car' ? 'عربية' : 'موتوسيكل'} · ${esc(me.vehicle_desc)} · تقييمك ${stars(me.rating, me.rating_count)}</small></div></div>
   <div class="switch" style="margin-top:14px"><div><b>${me.online ? 'متاح للطلبات' : 'مش متاح دلوقتي'}</b><br><small style="color:var(--mute)">${me.online ? (S.push === 'on' ? 'هيجيلك إشعار بكل طلب جديد حتى لو التطبيق مقفول' : 'هيجيلك إشعار بكل طلب جديد طول ما التطبيق مفتوح') : 'افتح علشان تشوف الطلبات'}</small></div><button class="tog" data-act="online" aria-pressed="${!!me.online}" aria-label="متاح"></button></div></div>
+  ${S.toRate ? rateCard(S.toRate, 'العميل ' + (S.toRate.client?.name || '')) : ''}
   ${q ? `<div class="card" style="border-color:var(--main)"><h3>المشوار الحالي</h3>
     <p><b>${esc(q.client?.name)}</b> · <a href="tel:${esc(q.client?.phone)}" dir="ltr">${esc(q.client?.phone)}</a> · <a href="https://wa.me/${intl(q.client?.phone)}" target="_blank" rel="noopener">واتساب</a></p>
     <p>${trust(q)}</p>
@@ -497,6 +563,24 @@ function liveTab() {
   <div class="card"><h3>❌ اتلغت</h3>
     ${S.cxList.length ? S.cxList.map(r => aRow(r, r.no_show ? `<span class="tag bad">العميل مردّش</span> <small>${esc(r.no_show_note || '')}</small>` : '<small style="color:var(--mute)">العميل لغاها قبل ما يختار سواق</small>')).join('') : '<p class="empty">مفيش</p>'}</div>`;
 }
+function pinfo(id) {
+  const x = (S.personMap || {})[id]; if (!x) return '';
+  const f = x.gender === 'female' ? 1 : 0;
+  return `<br><small>${age(x.birth_date)} سنة · ${esc(GENDER[x.gender] || '')} · ساكن ${esc(x.area)} · ${esc((MARITAL[x.marital] || '').split(' / ')[f] || '')} · ${esc(JOB3[x.job] || '')}${x.job_title ? ' (' + esc(x.job_title) + ')' : ''}</small>`;
+}
+function peopleTab() {
+  const f = S.pFilter || 'client';
+  const list = S.people.filter(p => f === 'driver' ? p.role === 'driver' : p.role === 'client');
+  const nC = S.people.filter(p => p.role === 'client').length, nD = S.people.length - nC;
+  const rows = list.map(p => { const x = S.personMap[p.id] || {};
+    return `<tr><td><b>${esc(p.name)}</b>${p.role === 'driver' ? `<br><small style="color:var(--mute)">${p.vehicle_type === 'car' ? 'عربية' : 'موتوسيكل'} · ${p.driver_status === 'approved' ? 'شغال' : p.driver_status === 'pending' ? 'مستني مراجعة' : 'موقوف'}</small>` : ''}${p.blocked ? ' <span class="tag bad">موقوف</span>' : ''}</td>
+      <td>${x.birth_date ? age(x.birth_date) + ' سنة' : '<span class="tag warn">ناقص</span>'}</td><td>${esc(GENDER[x.gender] || '')}</td><td>${esc(x.area || '')}</td>
+      <td>${esc((MARITAL[x.marital] || '').split(' / ')[x.gender === 'female' ? 1 : 0] || '')}</td><td>${esc(JOB3[x.job] || '')}${x.job_title ? '<br><small>' + esc(x.job_title) + '</small>' : ''}</td>
+      <td>${stars(p.rating, p.rating_count)}</td><td><a href="tel:${esc(p.phone)}" dir="ltr">${esc(p.phone || '')}</a></td></tr>`; }).join('');
+  return `<div class="seg" style="margin-bottom:12px"><button data-pf="client" aria-pressed="${f === 'client'}">العملاء (${nC})</button><button data-pf="driver" aria-pressed="${f === 'driver'}">السواقين (${nD})</button></div>
+  <div class="card">${list.length ? `<div class="scroll"><table class="stack"><thead><tr><th>الاسم</th><th>السن</th><th>النوع</th><th>السكن</th><th>الحالة الاجتماعية</th><th>الشغل</th><th>التقييم</th><th>الموبايل</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="empty">لسه مفيش</p>'}</div>
+  <div class="card"><h3>آخر التقييمات</h3>${S.ratingsList.length ? S.ratingsList.map(r => `<div class="req"><div class="r1"><b>${esc(r.from?.name)} ← ${esc(r.to?.name)} <small style="color:var(--mute)">(${r.to?.role === 'driver' ? 'العميل قيّم السواق' : 'السواق قيّم العميل'})</small></b><span class="rs">${'★'.repeat(r.stars)}<i>${'★'.repeat(5 - r.stars)}</i></span></div>${r.comment ? `<p style="margin:6px 0">«${esc(r.comment)}»</p>` : ''}<small style="color:var(--mute)">${when(r.created_at)}</small></div>`).join('') : '<p class="empty">لسه مفيش تقييمات</p>'}</div>`;
+}
 function warnTab() {
   return `<div class="card"><h3>عملاء عليهم إنذارات (${S.warned.length})</h3><p class="sub">إنذارين والعميل بيتوقف لوحده. إنت اللي تقرر تفكّه ولا لأ</p>
     ${S.warned.length ? S.warned.map(p => `<div class="req"><div class="r1"><b>${esc(p.name || p.email)} ${p.blocked ? '<span class="tag bad">موقوف</span>' : `<span class="tag warn">${p.strikes} إنذار</span>`}</b>
@@ -506,13 +590,14 @@ function warnTab() {
     ${S.noShows.length ? S.noShows.map(r => `<div class="req"><div class="r1"><b>${esc(r.driver?.name)} بلّغ عن ${esc(r.client?.name)}</b><small style="color:var(--mute)">${when(r.accepted_at || r.created_at)}</small></div><p style="margin:6px 0">«${esc(r.no_show_note || '')}»</p>${route(r)}</div>`).join('') : '<p class="empty">مفيش بلاغات</p>'}</div>`;
 }
 function admin() {
-  const tabs = [['pending', 'سواقين جداد (' + S.pending.length + ')'], ['live', 'الطلبات'], ['settle', 'الحساب اليومي'], ['drivers', 'السواقين'], ['warn', 'الإنذارات'], ['settings', 'الإعدادات']];
+  const tabs = [['pending', 'سواقين جداد (' + S.pending.length + ')'], ['live', 'الطلبات'], ['settle', 'الحساب اليومي'], ['drivers', 'السواقين'], ['people', 'العملاء والسواقين'], ['warn', 'الإنذارات'], ['settings', 'الإعدادات']];
   let body = '';
-  if (S.aTab === 'pending') body = S.pending.length ? S.pending.map(p => `<div class="card"><div class="row"><div class="av" style="flex:0 0 auto">${ini(p.name)}</div><div style="flex:4"><b>${esc(p.name)}</b> <span class="tag">${p.vehicle_type === 'car' ? 'عربية' : 'موتوسيكل'}</span><br><small style="color:var(--mute)">${esc(p.vehicle_desc)} · <a href="tel:${esc(p.phone)}" dir="ltr">${esc(p.phone)}</a> · <span dir="ltr">${esc(p.email)}</span></small></div></div>
+  if (S.aTab === 'pending') body = S.pending.length ? S.pending.map(p => `<div class="card"><div class="row"><div class="av" style="flex:0 0 auto">${ini(p.name)}</div><div style="flex:4"><b>${esc(p.name)}</b> <span class="tag">${p.vehicle_type === 'car' ? 'عربية' : 'موتوسيكل'}</span><br><small style="color:var(--mute)">${esc(p.vehicle_desc)} · <a href="tel:${esc(p.phone)}" dir="ltr">${esc(p.phone)}</a> · <span dir="ltr">${esc(p.email)}</span></small>${pinfo(p.id)}</div></div>
     <div class="docs">${DOCS.map(([k, l]) => { const u = S.urls[(p.docs || {})[k]]; return `<figure>${u ? `<a href="${esc(u)}" target="_blank" rel="noopener"><div class="ph"><img src="${esc(u)}" alt="${l}"></div></a>` : `<div class="ph">${DOC}</div>`}${l}</figure>`; }).join('')}</div>
     <div class="row"><button class="btn sm" data-act="approve" data-id="${esc(p.id)}">موافقة</button><button class="btn sm bad" data-act="reject" data-id="${esc(p.id)}">رفض</button></div></div>`).join('') : '<div class="card empty">مفيش سواقين مستنيين مراجعة</div>';
   if (S.aTab === 'live') body = liveTab();
   if (S.aTab === 'warn') body = warnTab();
+  if (S.aTab === 'people') body = peopleTab();
   if (S.aTab === 'settle') {
     const ids = [...new Set(S.dayTrips.map(t => t.driver_id))];
     const people = ids.map(id => ({d: S.drivers.find(x => x.id === id) || S.pending.find(x => x.id === id) || {id, name: 'سواق'}, trips: S.dayTrips.filter(t => t.driver_id === id)}));
@@ -545,7 +630,7 @@ document.addEventListener('input', e => { const t = e.target; if (t.id && !t.dat
 document.addEventListener('change', async e => {
   const t = e.target;
   if (t.dataset.file && t.files[0]) { const k = t.dataset.file; if (files[k]) URL.revokeObjectURL(files[k].url); files[k] = {file: t.files[0], url: URL.createObjectURL(t.files[0])}; render(); return; }
-  if (t.id === 'rtype' || t.id === 'occ' || t.id === 'cpay' || t.id === 'cpay2') { S.f[t.id] = t.value; render(); }
+  if (t.id === 'rtype' || t.id === 'occ' || t.id === 'cpay' || t.id === 'cpay2' || t.id === 'bdate' || t.id === 'marital') { S.f[t.id] = t.value; render(); }
   if (t.id === 'day') { S.day = t.value || dstr(new Date()); S.sel = null; await loadAdmin(); render(); }
 });
 
@@ -555,6 +640,8 @@ async function act(a, d) {
     case 'send-code': case 'resend': {
       const email = a === 'resend' ? S.email : val('email').toLowerCase();
       if (!/^\S+@\S+\.\S+$/.test(email)) return toast('اكتب إيميل صحيح');
+      const sv = a === 'send-code' ? getSaved() : null;
+      if (sv && sv.email.toLowerCase() === email && await quickIn(sv)) return;
       const {error} = await sb.auth.signInWithOtp({email, options: {shouldCreateUser: true, emailRedirectTo: location.origin + location.pathname}});
       if (error) {
         console.error(error);
@@ -578,7 +665,21 @@ async function act(a, d) {
     }
     case 'push-on': if (await checkPush(true) === 'on') toast('تمام، الإشعارات شغالة'); break;
     case 'push-later': S.pushLater = true; break;
-    case 'logout': await stopPush(); await sb.auth.signOut(); S.me = null; S.auth = 'email'; S.cur = null; if (ch) sb.removeChannel(ch); break;
+    case 'quick-in': { const sv = getSaved(); if (!sv) break; if (await quickIn(sv)) return; break; }
+    case 'forget': localStorage.removeItem(SAVED); break;
+    case 'logout': {
+      await stopPush();
+      const {data: {session}} = await sb.auth.getSession();
+      if (session && session.refresh_token && session.user?.email) {
+        // بنشيل الجلسة من الموقع من غير ما نلغيها، ونحتفظ بيها 3 أيام علشان يرجع من غير كود
+        sb.auth.stopAutoRefresh();
+        localStorage.setItem(SAVED, JSON.stringify({email: session.user.email, name: me?.name || '', rt: session.refresh_token, at: Date.now()}));
+        Object.keys(localStorage).filter(k => /^sb-.*-auth-token/.test(k)).forEach(k => localStorage.removeItem(k));
+        location.reload(); return;
+      }
+    }
+    // لو مفيش جلسة نكمّل خروج عادي
+    case 'logout-full': await sb.auth.signOut(); S.me = null; S.auth = 'email'; S.cur = null; if (ch) sb.removeChannel(ch); break;
     case 'reload': await loadMe(); await loadRole(); break;
     case 'save-profile': {
       const join = S.cView === 'join' || S.f.join === 'driver';
@@ -586,6 +687,17 @@ async function act(a, d) {
       if (name.length < 3) return toast('اكتب اسمك بالكامل');
       if (!/^01\d{9}$/.test(phone)) return toast('اكتب رقم موبايل صحيح من 11 رقم');
       const upd = {name, phone};
+      const P = S.person || {};
+      const per = {id: me.id, birth_date: val('bdate') || P.birth_date, gender: S.f.gender || P.gender, area: (val('area') || P.area || '').trim(),
+        marital: val('marital') || P.marital, job: S.f.job || P.job, job_title: (S.f.job || P.job) === 'working' ? ((val('jobt') || P.job_title || '').trim() || null) : null, updated_at: new Date().toISOString()};
+      const ag = age(per.birth_date);
+      if (!per.birth_date || ag == null || ag > 95) return toast('اكتب تاريخ ميلادك');
+      if (ag < 16) return toast('لازم سنك يكون 16 سنة أو أكتر');
+      if (join && ag < 18) return toast('السواق لازم يكون سنه 18 سنة أو أكتر');
+      if (!per.gender) return toast('اختار النوع');
+      if (per.area.length < 2) return toast('اكتب ساكن فين');
+      if (!per.marital) return toast('اختار الحالة الاجتماعية');
+      if (!per.job) return toast('اختار بتعمل إيه');
       if (join) {
         if (!val('rveh')) return toast('اكتب نوع ولون المركبة');
         if (DOCS.some(([k]) => !files[k])) return toast('ارفع الـ4 صور');
@@ -596,6 +708,9 @@ async function act(a, d) {
       }
       const {error} = await sb.from('profiles').update(upd).eq('id', me.id);
       if (error) throw error;
+      const pe = await sb.from('person').upsert(per);
+      if (pe.error) throw pe.error;
+      ['bdate', 'area', 'marital', 'jobt', 'gender', 'job'].forEach(k => delete S.f[k]);
       DOCS.forEach(([k]) => delete files[k]); S.cView = 'home';
       await loadMe(); await loadRole(); toast(join ? 'بياناتك اتبعتت للمراجعة' : 'أهلاً بيك'); break;
     }
@@ -647,6 +762,13 @@ async function act(a, d) {
       if (error) throw error;
       delete S.f['bid-' + d.id]; await loadDriver(); toast('عرضك وصل للعميل'); break;
     }
+    case 'rate': {
+      if (!S.f.stars) return toast('اختار عدد النجوم');
+      const {error} = await sb.rpc('rate_trip', {p_req: d.id, p_stars: S.f.stars, p_comment: val('rcmt') || ''});
+      if (error) throw error;
+      delete S.f.stars; delete S.f.rcmt; S.toRate = null; await loadMe(); await loadRole(); toast('شكراً على تقييمك'); break;
+    }
+    case 'rate-later': S.rateSkip = S.rateSkip || {}; S.rateSkip[d.id] = true; S.toRate = null; delete S.f.stars; break;
     case 'confirm-client': {
       const {error} = await sb.rpc('confirm_client', {p_req: S.cur.id});
       if (error) throw error; await loadDriver(); toast('تمام، اتحرك على بركة الله'); break;
@@ -694,6 +816,10 @@ document.addEventListener('click', async e => {
   if (d.go) { S.cView = d.go; render(); scrollTo(0, 0); return; }
   if (d.mode) { S.f.mode = d.mode; render(); return; }
   if (d.join) { S.f.join = d.join; render(); return; }
+  if (d.gender) { S.f.gender = d.gender; render(); return; }
+  if (d.job) { S.f.job = d.job; render(); return; }
+  if (d.star) { S.f.stars = +d.star; render(); return; }
+  if (d.pf) { S.pFilter = d.pf; render(); return; }
   if (d.tab) { S.aTab = d.tab; await loadAdmin(); render(); return; }
   if (d.sel) { S.sel = d.sel; render(); return; }
   if (!d.act || b.disabled) return;
@@ -705,7 +831,7 @@ document.addEventListener('click', async e => {
 
 // ---------- البداية ----------
 async function start() {
-  try { await loadMe(); if (S.me) { await loadRole(); subscribe(); checkPush(false).then(render).catch(console.error); } }
+  try { await loadMe(); if (S.me) { localStorage.removeItem(SAVED); await loadRole(); subscribe(); checkPush(false).then(render).catch(console.error); } }
   catch (e) { console.error(e); toast('مشكلة في الاتصال، جرب تاني'); }
   render();
 }
