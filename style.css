@@ -230,3 +230,6 @@ th{color:var(--mute);font-weight:500;font-size:14px}
 .seg small{opacity:.75;font-size:12px}
 .route em{width:auto;min-width:46px}.route .rstop{margin-top:6px}.route .warn{color:#d9822b}
 .rolechip{display:inline-block;background:rgba(255,255,255,.18);border-radius:999px;padding:2px 10px;font-weight:700;font-size:13px;margin-bottom:2px}
+/* زرار تحويل المقدم */
+a.btn{display:flex;align-items:center;justify-content:center;text-align:center;text-decoration:none;margin-top:12px}
+.dep label{margin-top:14px}
