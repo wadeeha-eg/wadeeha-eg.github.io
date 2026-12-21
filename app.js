@@ -643,14 +643,15 @@ const stopsSum = () => { let t = 0; for (let i = 0; i < rowsN('nst'); i++) t += 
 const xBtn = (k, i, l) => `<button class="x" data-rdel="${k}" data-i="${i}" aria-label="${l}">✕</button>`;
 // تمن الحاجات أكتر من الحد: العميل يحوّله للسواق فودافون كاش قبل ما يشتري، والسواق يأكد إنه وصله
 // العميل براحته: يحوّل نص الحساب أو الحساب كله (الحاجات + التوصيل)، والباقي كاش عند الاستلام
-const depTotal = r => Math.ceil((+r.item_cost || 0) + cTot(r.price, r));
+// لو اختار يدفع التوصيل فودافون كاش لوديها، التوصيل مايدخلش هنا علشان مايدفعهوش مرتين
+const depTotal = r => Math.ceil((+r.item_cost || 0) + (r.pay === 'vf' ? 0 : cTot(r.price, r)));
 const depAmt = (r, half) => half ? Math.ceil(depTotal(r) / 2) : depTotal(r);
 function depBox(r, d) {
   const ph = String(d.phone || '').replace(/\D/g, ''), half = S.f.dhalf !== 'full', tot = depTotal(r), amt = depAmt(r, half);
   const sent = S.updates.some(u => u.author_id === S.me.id && /^💵 حوّلتلك/.test(u.text || ''));
   return `<div class="card push dep"><b>💵 حوّل للسواق قبل ما يشتري</b>
-    <p class="sub">علشان تمن الحاجات أكتر من ${money(S.settings.new_client_limit ?? 150)}، حوّل للسواق على فودافون كاش، وهو هيأكد إنها وصلته ويروح يشتري.<br>الحساب كله: الحاجات حوالي ${money(Math.ceil(+r.item_cost || 0))} + التوصيل ${money(cTot(r.price, r))} = <b>${money(tot)}</b></p>
-    ${sent ? '' : `<label>براحتك، هتحوّل قد إيه؟</label><div class="seg"><button data-dhalf="half" aria-pressed="${half}">نص الحساب<small> (${money(depAmt(r, true))})</small></button><button data-dhalf="full" aria-pressed="${!half}">الحساب كله<small> (${money(tot)})</small></button></div>
+    <p class="sub">علشان تمن الحاجات أكتر من ${money(S.settings.new_client_limit ?? 150)}، حوّل للسواق على فودافون كاش، وهو هيأكد إنها وصلته ويروح يشتري.<br>${r.pay === 'vf' ? `تمن الحاجات حوالي <b>${money(tot)}</b>. التوصيل (${money(cTot(r.price, r))}) بتدفعه لوديها فودافون كاش زي ما اخترت، مش للسواق` : `الحساب كله: الحاجات حوالي ${money(Math.ceil(+r.item_cost || 0))} + التوصيل ${money(cTot(r.price, r))} = <b>${money(tot)}</b>`}</p>
+    ${sent ? '' : `<label>براحتك، هتحوّل قد إيه؟</label><div class="seg"><button data-dhalf="half" aria-pressed="${half}">نص ${r.pay === 'vf' ? 'التمن' : 'الحساب'}<small> (${money(depAmt(r, true))})</small></button><button data-dhalf="full" aria-pressed="${!half}">${r.pay === 'vf' ? 'التمن كله' : 'الحساب كله'}<small> (${money(tot)})</small></button></div>
     <div class="tot" style="font-size:15px">${half ? `هتحوّل <b>${money(amt)}</b> دلوقتي، والباقي <b>${money(tot - amt)}</b> تدفعه كاش للسواق لما يوصلك` : `هتحوّل <b>${money(tot)}</b> دلوقتي، ومش هتدفع حاجة تاني لما يوصلك`}</div>`}
     <div class="vf">رقم فودافون كاش بتاع السواق:<div class="num" dir="ltr">${esc(d.phone || '')}</div><button class="btn sm alt" data-act="copy" data-t="${esc(d.phone || '')}">انسخ الرقم</button></div>
     ${sent ? `<p class="tag ok">✅ بلّغت السواق إنك حوّلت، مستنيه يأكد إن الفلوس وصلته</p>` : `${ph ? `<a class="btn" href="tel:*9*7*${ph}*${amt}%23">📲 حوّل ${money(amt)} للسواق دلوقتي</a>
