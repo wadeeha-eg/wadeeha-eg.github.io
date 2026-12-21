@@ -281,12 +281,19 @@ function subscribe() {
 }
 
 // ---------- الرسم ----------
+// شارة بتوضّح كل واحد داخل كإيه
+function roleTxt() {
+  const m = S.me; if (!m) return '';
+  if (m.role === 'admin') return '👑 أدمن';
+  if (m.role === 'driver') return (m.vehicle_type === 'car' ? '🚗 سواق عربية' : '🛵 سواق موتوسيكل') + (m.driver_status && m.driver_status !== 'approved' ? ' · تحت المراجعة' : '');
+  return '👤 عميل';
+}
 function render() {
   const a = document.activeElement, id = a && a.id;
   let s1, s2; try { s1 = a.selectionStart; s2 = a.selectionEnd; } catch (e) {}
   app.className = S.me && S.me.role === 'admin' ? 'wide' : '';
   app.innerHTML = view();
-  $('#whoMe').innerHTML = S.me ? `${esc(S.me.name || S.me.email)}<br><button data-act="logout">خروج</button>` : '';
+  $('#whoMe').innerHTML = S.me ? `<span class="rolechip">${roleTxt()}</span><br>${esc(S.me.name || S.me.email)}<br><button data-act="logout">خروج</button>` : '';
   if (id) { const e = document.getElementById(id); if (e && e.tagName !== 'BUTTON') { e.focus(); try { e.setSelectionRange(s1, s2); } catch (x) {} } }
   placeMarker();
 }
@@ -455,9 +462,27 @@ function placeMarker() {
   lastPt = {x: pt.x, y: pt.y};
 }
 function route(r) {
-  return `<div class="route"><div><em>من</em><b>${esc(r.from_text)}</b></div><div><em>إلى</em><b>${esc(r.to_text)}</b></div>${r.what ? `<div><em>الطلب</em><span>${esc(r.what)}</span></div>` : ''}${r.item_cost ? `<div><em>تمنها</em><span>حوالي ${money(r.item_cost)}${r.need_deposit ? ' · هيتدفع للسواق مقدم' : ''}</span></div>` : ''}${r.kind === 'car' ? `<div><em>الميعاد</em><span>${esc(r.ride_date || '')} ${esc(r.ride_time || '')} · ${esc(r.cars)} عربية${r.note ? ' · ' + esc(r.note) : ''}</span></div>` : ''}</div>`;
-}
-function updList(q) {
+  const row = (k, v) => `<div><em>${k}</em><span>${v}</span></div>`;
+  let h = '';
+  if (Array.isArray(r.stops) && r.stops.length) {
+    h += r.stops.map((x, i) => `<div class="rstop"><em>📍 مكان ${i + 1}</em><span><b>${esc(x.place)}</b>${x.addr ? ' · ' + esc(x.addr) : ''}<br>${esc(x.items)}<br><small>حوالي ${money(+x.cost || 0)}</small></span></div>`).join('');
+    h += row('💰 الإجمالي', `حوالي ${money(r.item_cost)}${r.need_deposit ? ' · هيتدفع للسواق مقدم' : ''}`);
+    if (r.if_missing) h += row('لو مش موجودة', MISS[r.if_missing] || '');
+    h += `<div><em>🏠 إلى</em><b>${esc(r.to_text)}</b></div>`;
+  } else {
+    h += `<div><em>من</em><b>${esc(r.from_text)}</b></div><div><em>إلى</em><b>${esc(r.to_text)}</b></div>`;
+    if (Array.isArray(r.items) && r.items.length) {
+      h += row('📦 الحاجات', r.items.map(x => '• ' + esc(x)).join('<br>'));
+      if (r.size || r.fragile) h += row('الحجم', `${r.size ? SIZE[r.size][0] + ' (' + SIZE[r.size][1] + ')' : ''}${r.fragile ? ' · <b class="warn">⚠️ قابلة للكسر</b>' : ''}`);
+      if (r.receiver) h += row('هيستلمها', esc(r.receiver));
+      h += row('⏰ الاستلام', r.pickup_at ? new Date(r.pickup_at).toLocaleString('ar-EG', {weekday: 'long', day: 'numeric', month: 'numeric', hour: 'numeric', minute: '2-digit'}) : 'دلوقتي');
+    } else if (r.what) h += row('الطلب', esc(r.what));
+    if (r.item_cost) h += row('تمنها', `حوالي ${money(r.item_cost)}${r.need_deposit ? ' · هيتدفع للسواق مقدم' : ''}`);
+  }
+  if (r.kind === 'car') h += row('الميعاد', `${esc(r.ride_date || '')} ${esc(r.ride_time || '')} · ${esc(r.cars)} عربية${r.note ? ' · ' + esc(r.note) : ''}`);
+  else if (r.note) h += row('تفاصيل', esc(r.note));
+  return `<div class="route">${h}</div>`;
+}function updList(q) {
   return S.updates.slice().reverse().map(u => `<li class="${u.author_id === S.me.id ? 'mine' : ''}"><time>${hm(u.created_at)}</time><b>${esc(u.text || '')}</b>${u.author_id === S.me.id ? '<small>انت</small>' : ''}${u.img_path && S.urls[u.img_path] ? `<a href="${esc(S.urls[u.img_path])}" target="_blank" rel="noopener"><img src="${esc(S.urls[u.img_path])}" alt="صورة"></a>` : ''}</li>`).join('') || '<li><span></span><span style="color:var(--mute)">لسه مفيش تحديثات</span></li>';
 }
 // أزرار السواق الرئيسية: ثابتة دايماً قدامه في كل مراحل المشوار
@@ -575,21 +600,49 @@ function clientTrip(r) {
     <div class="card"><h3>التحديثات</h3>${r.status === 'accepted' ? msgBox(r) : ''}<ol class="tl">${updList(r)}</ol></div>
     ${payBox(r)}`;
 }
+// طلب الموتوسيكل: «هاتلي حاجة» بالأماكن، و«وصّل حاجة» بالحاجات، كل واحدة في خانة ولحد 5
+const ROWS = {nst: ['sp', 'sa', 'si', 'sc'], nit: ['it']};
+const rowsN = k => Math.min(5, Math.max(1, +S.f[k] || 1));
+const SIZE = {small: ['صغيرة', 'تتشال في الإيد'], medium: ['وسط', 'زي شنطة'], large: ['كبيرة', 'محتاجة تتربط']};
+const MISS = {call: 'كلّمني الأول', alt: 'هات بديل قريب منها', skip: 'متجيبهاش'};
+const localDT = d => new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+const stopsSum = () => { let t = 0; for (let i = 0; i < rowsN('nst'); i++) t += Math.max(0, +S.f['sc' + i] || 0); return t; };
+const xBtn = (k, i, l) => `<button class="x" data-rdel="${k}" data-i="${i}" aria-label="${l}">✕</button>`;
 function motoForm() {
   const m = S.f.mode || 'bring';
+  let body;
+  if (m === 'bring') {
+    const n = rowsN('nst'), miss = S.f.miss || 'call';
+    body = Array.from({length: n}, (_, i) => `<div class="stop"><div class="stop-h"><b>📍 مكان ${i + 1}</b>${n > 1 ? xBtn('nst', i, 'امسح المكان ده') : ''}</div>
+    <label for="sp${i}">اسم المكان</label><input id="sp${i}" maxlength="80" value="${fv('sp' + i)}" placeholder="مثلاً: فرارجي الحاج سيد">
+    <label for="sa${i}">عنوانه</label><input id="sa${i}" maxlength="120" value="${fv('sa' + i)}" placeholder="مثلاً: جنب الجامع الكبير">
+    <label for="si${i}">الطلبات من المكان ده</label><textarea id="si${i}" maxlength="300" placeholder="مثلاً: 2 كيلو فراخ، وكيلو كبدة">${fv('si' + i)}</textarea>
+    <label for="sc${i}">تمن الطلبات دي تقريباً (بالجنيه)</label><input id="sc${i}" type="number" inputmode="numeric" min="1" data-sum="1" value="${fv('sc' + i)}" placeholder="مثلاً 120"></div>`).join('')
+    + (n < 5 ? `<button class="add" data-radd="nst">➕ ضيف مكان تاني</button>` : '<p class="hint">5 أماكن بالكتير في الطلب الواحد</p>')
+    + `<div class="tot">💰 إجمالي تمن الحاجات: <b id="stot">${money(stopsSum())}</b></div>
+    <p class="hint" style="text-align:start">ده تمن الحاجات نفسها، والسواق هيدفعه وانت ترجّعهوله.${(S.myDone || 0) < 3 ? ` ولأنك لسه جديد، لو الإجمالي أكتر من ${money(S.settings.new_client_limit ?? 150)} هتحوّله للسواق مقدم على فودافون كاش` : ''}</p>
+    <label>لو حاجة مش موجودة؟</label><div class="seg wrap">${Object.entries(MISS).map(([k, l]) => `<button data-miss="${k}" aria-pressed="${miss === k}">${l}</button>`).join('')}</div>
+    <label for="to">🏠 عنوان التوصيل</label><input id="to" maxlength="200" value="${fv('to')}" placeholder="العنوان بالتفصيل، ومعلم قريب منك">`;
+  } else {
+    const n = rowsN('nit'), when = S.f.when || 'now', now = new Date();
+    body = Array.from({length: n}, (_, i) => `<label for="it${i}">📦 حاجة ${i + 1}</label><div class="itrow"><input id="it${i}" maxlength="100" value="${fv('it' + i)}" placeholder="اكتب حاجة واحدة بس">${n > 1 ? xBtn('nit', i, 'امسح الحاجة دي') : ''}</div>`).join('')
+    + (n < 5 ? `<button class="add" data-radd="nit">➕ ضيف حاجة تانية</button>` : '<p class="hint">5 حاجات بالكتير في الطلب الواحد</p>')
+    + `<label>حجمها</label><div class="seg wrap">${Object.entries(SIZE).map(([k, [a, b]]) => `<button data-size="${k}" aria-pressed="${S.f.size === k}">${a}<small> (${b})</small></button>`).join('')}</div>
+    <button class="frag" data-frag="1" aria-pressed="${!!S.f.frag}">⚠️ قابلة للكسر${S.f.frag ? ' ✔️' : ''}</button>
+    <label for="from">📍 هيستلمها منين؟</label><input id="from" maxlength="200" value="${fv('from')}" placeholder="العنوان بالتفصيل">
+    <label for="to">🏠 يوديها فين؟</label><input id="to" maxlength="200" value="${fv('to')}" placeholder="العنوان بالتفصيل">
+    <label for="rcv">اسم اللي هيستلم (لو مش انت، اختياري)</label><input id="rcv" maxlength="60" value="${fv('rcv')}" placeholder="مثلاً: أم محمد">
+    <label>⏰ السواق يجيلك إمتى؟</label><div class="seg"><button data-when="now" aria-pressed="${when === 'now'}">دلوقتي</button><button data-when="later" aria-pressed="${when === 'later'}">اختار ميعاد</button></div>
+    ${when === 'later' ? `<input id="pat" type="datetime-local" min="${localDT(now)}" max="${localDT(new Date(+now + 7 * 864e5))}" value="${fv('pat')}" aria-label="ميعاد الاستلام">` : ''}`;
+  }
   return `<button class="back" data-go="home">→ رجوع</button><div class="card"><h2>طلب موتوسيكل</h2><p class="sub">قول عاوز إيه، والسواقين هيبعتولك أسعارهم</p>
-  <div class="seg"><button data-mode="bring" aria-pressed="${m === 'bring'}">هاتلي حاجة</button><button data-mode="send" aria-pressed="${m === 'send'}">وصّل حاجة</button></div>
-  <label for="what">${m === 'bring' ? 'عاوز تجيب إيه؟' : 'إيه اللي عاوز توصّله؟'}</label>
-  <textarea id="what" placeholder="${m === 'bring' ? 'مثلاً: 2 كيلو فراخ من محل الفرارجي اللي جنب الجامع' : 'مثلاً: شنطة هدوم لبيت أختي'}">${fv('what')}</textarea>
-  ${m === 'bring' ? `<label for="cost">تمن الحاجة تقريباً (بالجنيه)</label><input id="cost" type="number" inputmode="numeric" min="1" value="${fv('cost')}" placeholder="مثلاً 120">
-  <p class="hint" style="text-align:start">ده تمن الحاجة نفسها، والسواق هيدفعه وانت ترجّعهوله.${(S.myDone || 0) < 3 ? ` ولأنك لسه جديد، لو التمن أكتر من ${money(S.settings.new_client_limit ?? 150)} هتحوّله للسواق مقدم على فودافون كاش` : ''}</p>` : ''}
-  <label for="from">${m === 'bring' ? 'منين؟' : 'هيستلمها منين؟'}</label><input id="from" value="${fv('from')}" placeholder="اسم المكان أو الشارع">
-  <label for="to">${m === 'bring' ? 'هيوصلها فين؟' : 'يوديها فين؟'}</label><input id="to" value="${fv('to')}" placeholder="العنوان بالتفصيل">
-  ${priceField('mprice', 'moto', m === 'bring' ? 'هتدفع كام للتوصيل؟ (من غير تمن الحاجة)' : 'هتدفع كام للتوصيل؟')}
+  <div class="seg"><button data-mode="bring" aria-pressed="${m === 'bring'}">🛍️ هاتلي حاجة</button><button data-mode="send" aria-pressed="${m === 'send'}">📦 وصّل حاجة</button></div>
+  ${body}
+  ${priceField('mprice', 'moto', m === 'bring' ? 'هتدفع كام للتوصيل؟ (من غير تمن الحاجات)' : 'هتدفع كام للتوصيل؟')}
   <label for="cpay">هتدفع إزاي؟</label><select id="cpay"><option value="cash">كاش للسواق</option><option value="vf" ${S.f.cpay === 'vf' ? 'selected' : ''}>فودافون كاش</option></select>
+  <label for="mnote">تفاصيل تانية (اختياري)</label><textarea id="mnote" maxlength="500" placeholder="أي حاجة السواق محتاج يعرفها">${fv('mnote')}</textarea>
   <button class="btn" data-act="send-moto">ابعت الطلب</button></div>`;
-}
-// خانة السعر اللي العميل مقدّره، وجنبها المفروض يدفع كام بعد نسبة وديها
+}// خانة السعر اللي العميل مقدّره، وجنبها المفروض يدفع كام بعد نسبة وديها
 function priceField(id, kind, label) {
   const f = setPcts(kind), v = +S.f[id] || 0;
   return `<label for="${id}">${label}</label><div class="pf"><input id="${id}" type="number" inputmode="decimal" min="1" step="0.5" value="${fv(id)}" placeholder="مثلاً 15" data-kind="${kind}"><div class="pay-out" id="${id}-out">${payOut(v, f)}</div></div>
@@ -1040,6 +1093,7 @@ function admin() {
 document.addEventListener('toggle', e => { if (e.target.id === 'ns') S.nsOpen = e.target.open; }, true);
 document.addEventListener('input', e => {
   const t = e.target; if (t.id && !t.dataset.file) S.f[t.id] = t.value;
+  if (t.dataset.sum && document.getElementById('stot')) document.getElementById('stot').textContent = money(stopsSum());
   if (t.dataset.kind && document.getElementById(t.id + '-out')) document.getElementById(t.id + '-out').innerHTML = payOut(+t.value || 0, setPcts(t.dataset.kind));
   if (t.dataset.bid) { const o = document.getElementById('net-' + t.dataset.bid), r = S.open.find(x => x.id === t.dataset.bid); if (o && r) o.innerHTML = netOut(+t.value || 0, r); }
   if (t.id === 'psearch') { const q = t.value.trim().toLowerCase(); document.querySelectorAll('.pcard').forEach(c => { c.hidden = !!q && !c.dataset.q.includes(q); }); }
@@ -1048,6 +1102,7 @@ document.addEventListener('change', async e => {
   const t = e.target;
   if (t.dataset.file && t.files[0]) { const k = t.dataset.file; if (files[k]) URL.revokeObjectURL(files[k].url); files[k] = {file: t.files[0], url: URL.createObjectURL(t.files[0])}; render(); return; }
   if (t.id === 'rtype' || t.id === 'occ' || t.id === 'cpay' || t.id === 'cpay2' || t.id === 'bdate' || t.id === 'marital') { S.f[t.id] = t.value; render(); }
+  if (t.id === 'pat') S.f.pat = t.value;
   if (t.id === 'day') { S.day = t.value || dstr(new Date()); S.sel = null; await loadAdmin(); render(); }
 });
 
@@ -1135,16 +1190,41 @@ async function act(a, d) {
       await loadMe(); await loadRole(); toast(join ? 'بياناتك اتبعتت للمراجعة' : 'أهلاً بيك'); break;
     }
     case 'send-moto': {
-      if (!val('what') || !val('from') || !val('to')) return toast('اكتب الطلب ومنين ولفين');
-      const mode = S.f.mode || 'bring', cost = Math.round(+val('cost'));
-      if (mode === 'bring' && !(cost > 0)) return toast('اكتب تمن الحاجة تقريباً');
-      const mp = r2(+val('mprice'));
+      const mode = S.f.mode || 'bring', mp = r2(+val('mprice')), base = {kind: 'moto', mode, pay: S.f.cpay === 'vf' ? 'vf' : 'cash', note: val('mnote') || null};
+      let row;
+      if (mode === 'bring') {
+        const stops = [];
+        for (let i = 0; i < rowsN('nst'); i++) {
+          const st = {place: val('sp' + i), addr: val('sa' + i), items: val('si' + i), cost: Math.round(+val('sc' + i))};
+          if (st.place.length < 2) return toast(`اكتب اسم المكان رقم ${i + 1}`);
+          if (st.items.length < 2) return toast(`اكتب الطلبات اللي من المكان رقم ${i + 1}`);
+          if (!(st.cost > 0)) return toast(`اكتب تمن الطلبات من المكان رقم ${i + 1} تقريباً`);
+          stops.push(st);
+        }
+        if (!val('to')) return toast('اكتب عنوان التوصيل');
+        row = {stops, if_missing: S.f.miss || 'call', item_cost: stops.reduce((t, x) => t + x.cost, 0),
+          what: stops.map(x => x.items).join(' + ').slice(0, 500), from_text: stops.map(x => x.place).join(' ← ').slice(0, 200), to_text: val('to')};
+      } else {
+        const items = [];
+        for (let i = 0; i < rowsN('nit'); i++) { const t = val('it' + i); if (t.length >= 2) items.push(t); else if (t) return toast(`اكتب الحاجة رقم ${i + 1} بوضوح`); }
+        if (!items.length) return toast('اكتب الحاجة اللي عاوز توصّلها');
+        if (!S.f.size) return toast('اختار حجم الحاجة');
+        if (!val('from') || !val('to')) return toast('اكتب هيستلمها منين ويوديها فين');
+        let pickup_at = null;
+        if ((S.f.when || 'now') === 'later') {
+          const d = new Date(val('pat'));
+          if (!val('pat') || isNaN(d)) return toast('اختار ميعاد الاستلام');
+          if (d < Date.now() - 6e5 || d > Date.now() + 7 * 864e5) return toast('اختار ميعاد من دلوقتي لحد أسبوع قدام');
+          pickup_at = d.toISOString();
+        }
+        row = {items, size: S.f.size, fragile: !!S.f.frag, receiver: val('rcv') || null, pickup_at, what: items.join('، ').slice(0, 500), from_text: val('from'), to_text: val('to')};
+      }
       if (!(mp >= 1)) return toast('اكتب هتدفع كام للتوصيل');
-      const {error} = await sb.from('requests').insert({kind: 'moto', mode, what: val('what'), from_text: val('from'), to_text: val('to'), pay: S.f.cpay === 'vf' ? 'vf' : 'cash', item_cost: mode === 'bring' ? cost : null, client_price: mp});
+      const {error} = await sb.from('requests').insert({...base, ...row, client_price: mp});
       if (error) throw error;
-      ['what', 'from', 'to', 'cost', 'mprice'].forEach(k => delete S.f[k]); S.cView = 'home'; await loadClient(); toast('طلبك وصل للسواقين'); break;
-    }
-    case 'send-car': {
+      Object.keys(S.f).forEach(k => { if (/^(s[paic]\d|it\d|nst|nit|from|to|rcv|pat|mprice|mnote|size|frag|when|miss)$/.test(k)) delete S.f[k]; });
+      S.cView = 'home'; await loadClient(); toast('طلبك وصل للسواقين'); break;
+    }    case 'send-car': {
       if (!val('cfrom') || !val('cto')) return toast('اكتب مكان التحرك والوجهة');
       const occ = S.f.occ || 'زفة فرح', cp = r2(+val('cprice'));
       if (!(cp >= 1)) return toast('اكتب هتدفع كام للمشوار');
@@ -1312,6 +1392,12 @@ document.addEventListener('click', async e => {
   const d = b.dataset;
   if (d.go) { S.cView = d.go; render(); scrollTo(0, 0); return; }
   if (d.mode) { S.f.mode = d.mode; render(); return; }
+  if (d.miss) { S.f.miss = d.miss; render(); return; }
+  if (d.size) { S.f.size = d.size; render(); return; }
+  if (d.frag) { S.f.frag = !S.f.frag; render(); return; }
+  if (d.when) { S.f.when = d.when; render(); return; }
+  if (d.radd) { const n = rowsN(d.radd); if (n < 5) S.f[d.radd] = n + 1; render(); const p = ROWS[d.radd][0] + n; setTimeout(() => document.getElementById(p)?.focus(), 0); return; }
+  if (d.rdel) { const k = d.rdel, n = rowsN(k), at = +d.i; for (const p of ROWS[k]) { for (let j = at; j < n - 1; j++) S.f[p + j] = S.f[p + (j + 1)]; delete S.f[p + (n - 1)]; } S.f[k] = Math.max(1, n - 1); render(); return; }
   if (d.join) { S.f.join = d.join; render(); return; }
   if (d.pick) { S.f.join = d.pick === 'client' ? 'client' : 'driver'; S.f.rtype = d.pick === 'car' ? 'car' : 'moto'; try { localStorage.setItem(PICK, d.pick); } catch (x) {} S.picked = true; render(); return; }
   if (d.gender) { S.f.gender = d.gender; render(); return; }

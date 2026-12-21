@@ -218,3 +218,15 @@ th{color:var(--mute);font-weight:500;font-size:14px}
 .picks.sm{grid-template-columns:repeat(auto-fit,minmax(88px,1fr))}.picks.sm .pick3{grid-template-columns:1fr;grid-template-rows:auto auto;text-align:center;justify-items:center;padding:10px 6px;min-height:0;row-gap:4px}.picks.sm .pi{grid-row:auto;font-size:28px}.picks.sm b{font-size:15px}
 .pickbox{background:var(--soft);border-radius:16px;padding:12px;margin:12px 0 4px}
 .pickchip{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--soft);border-radius:14px;padding:8px 14px;margin-bottom:12px}.pickchip .back{margin:0}
+/* فورم الموتوسيكل: الأماكن والحاجات */
+.stop{border:1.5px solid var(--line);border-radius:16px;padding:4px 14px 14px;margin-top:14px;background:var(--soft)}
+.stop-h{display:flex;align-items:center;justify-content:space-between;margin-top:10px}
+.x{border:1.5px solid var(--line);background:var(--card);color:inherit;border-radius:10px;min-width:40px;min-height:40px;cursor:pointer;font:inherit}
+.itrow{display:flex;gap:8px;align-items:center}.itrow input{flex:1}
+.add{display:block;width:100%;margin-top:12px;border:2px dashed var(--main);background:transparent;color:var(--main);border-radius:14px;padding:12px;font:inherit;font-weight:700;cursor:pointer;min-height:48px}
+.tot{margin-top:14px;padding:12px 14px;border-radius:14px;background:var(--soft);font-size:16px}.tot b{font-size:19px}
+.frag{display:block;margin-top:12px;border:2px solid var(--line);background:var(--card);color:inherit;border-radius:14px;padding:10px 14px;font:inherit;cursor:pointer;min-height:46px}
+.frag[aria-pressed=true]{border-color:#d9822b;background:rgba(217,130,43,.12)}
+.seg small{opacity:.75;font-size:12px}
+.route em{width:auto;min-width:46px}.route .rstop{margin-top:6px}.route .warn{color:#d9822b}
+.rolechip{display:inline-block;background:rgba(255,255,255,.18);border-radius:999px;padding:2px 10px;font-weight:700;font-size:13px;margin-bottom:2px}
