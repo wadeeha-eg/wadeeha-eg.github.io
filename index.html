@@ -52,7 +52,11 @@
 <script>
 (function () {
   var s = document.getElementById('splash');
-  try { if (sessionStorage.getItem('wadeeha-splash')) { s.remove(); return; } sessionStorage.setItem('wadeeha-splash', '1'); } catch (e) {}
+  // اللي لسه ماسجلش دخول بيشوفها مع كل فتحة وكل ريفريش، واللي داخل بيشوفها مرة واحدة بس كل ما يفتح التطبيق
+  try {
+    var inside = Object.keys(localStorage).some(function (k) { return /^sb-.*-auth-token$/.test(k); });
+    if (inside) { if (sessionStorage.getItem('wadeeha-splash')) { s.remove(); return; } sessionStorage.setItem('wadeeha-splash', '1'); }
+  } catch (e) {}
   var done = function () { if (!s.isConnected) return; s.classList.add('out'); setTimeout(function () { s.remove(); }, 450); };
   s.querySelector('.sk').onclick = done;
   setTimeout(done, matchMedia('(prefers-reduced-motion: reduce)').matches ? 1300 : 4700);
