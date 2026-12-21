@@ -688,6 +688,115 @@ function warnTab() {
   <div class="card"><h3>بلاغات السواقين</h3>
     ${S.noShows.length ? S.noShows.map(r => `<div class="req"><div class="r1"><b>${esc(r.driver?.name)} بلّغ عن ${esc(r.client?.name)}</b><small style="color:var(--mute)">${when(r.accepted_at || r.created_at)}</small></div><p style="margin:6px 0">«${esc(r.no_show_note || '')}»</p>${route(r)}</div>`).join('') : '<p class="empty">مفيش بلاغات</p>'}</div>`;
 }
+// ---------- النسخة الاحتياطية: ملف Excel حقيقي (xlsx) بيتعمل جوه الموبايل من غير أي مكتبة برة ----------
+const BK = 'wadeeha-backup-at';
+const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+const crc32 = b => { let c = ~0; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 255] ^ (c >>> 8); return (~c) >>> 0; };
+function zipBlob(files, type) {
+  const enc = new TextEncoder(), parts = [], cent = []; let off = 0;
+  for (const f of files) {
+    const name = enc.encode(f.name), data = enc.encode(f.text), crc = crc32(data);
+    const h = new DataView(new ArrayBuffer(30));
+    h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(12, 0x21, true);
+    h.setUint32(14, crc, true); h.setUint32(18, data.length, true); h.setUint32(22, data.length, true); h.setUint16(26, name.length, true);
+    parts.push(h, name, data);
+    const c = new DataView(new ArrayBuffer(46));
+    c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true); c.setUint16(14, 0x21, true);
+    c.setUint32(16, crc, true); c.setUint32(20, data.length, true); c.setUint32(24, data.length, true); c.setUint16(28, name.length, true); c.setUint32(42, off, true);
+    cent.push(c, name);
+    off += 30 + name.length + data.length;
+  }
+  const size = cent.reduce((s, x) => s + x.byteLength, 0), e = new DataView(new ArrayBuffer(22));
+  e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, size, true); e.setUint32(16, off, true);
+  return new Blob([...parts, ...cent, e], {type});
+}
+const xesc = s => String(s).replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+const colName = i => { let s = ''; for (i++; i; i = Math.floor((i - 1) / 26)) s = String.fromCharCode(65 + (i - 1) % 26) + s; return s; };
+const XH = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+function sheetXml(rows) {
+  return XH + '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView rightToLeft="1" workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetData>'
+    + rows.map((r, i) => `<row r="${i + 1}">` + r.map((v, j) => {
+      if (v === null || v === undefined || v === '') return '';
+      const ref = colName(j) + (i + 1);
+      return typeof v === 'number' && isFinite(v) ? `<c r="${ref}"><v>${v}</v></c>` : `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${xesc(v)}</t></is></c>`;
+    }).join('') + '</row>').join('') + '</sheetData></worksheet>';
+}
+function xlsxBlob(sheets) {
+  const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+  return zipBlob([
+    {name: '[Content_Types].xml', text: XH + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+      + sheets.map((s, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('') + '</Types>'},
+    {name: '_rels/.rels', text: XH + `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${R}/officeDocument" Target="xl/workbook.xml"/></Relationships>`},
+    {name: 'xl/workbook.xml', text: XH + `<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="${R}"><sheets>` + sheets.map((s, i) => `<sheet name="${xesc(s.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('') + '</sheets></workbook>'},
+    {name: 'xl/_rels/workbook.xml.rels', text: XH + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + sheets.map((s, i) => `<Relationship Id="rId${i + 1}" Type="${R}/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('') + '</Relationships>'},
+    ...sheets.map((s, i) => ({name: `xl/worksheets/sheet${i + 1}.xml`, text: sheetXml(s.rows)}))
+  ], 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+}
+async function fetchAll(table, order) {
+  const out = [];
+  for (let from = 0; ; from += 1000) {
+    const {data, error} = await sb.from(table).select(table === 'profiles' ? PC : '*').order(order).range(from, from + 999);
+    if (error) throw error;
+    out.push(...data); if (data.length < 1000) return out;
+  }
+}
+const XT = {id: 'الكود', created_at: 'اتعمل', updated_at: 'اتعدل', name: 'الاسم', phone: 'الموبايل', email: 'الإيميل', role: 'النوع', driver_status: 'حالة السواق',
+  vehicle_type: 'المركبة', vehicle_desc: 'وصف المركبة', online: 'متاح', rating: 'التقييم', rating_count: 'عدد التقييمات', strikes: 'الإنذارات', blocked: 'محظور',
+  birth_date: 'تاريخ الميلاد', gender: 'النوع (ذكر/أنثى)', area: 'المنطقة', marital: 'الحالة الاجتماعية', job: 'الشغل', job_title: 'المهنة',
+  kind: 'نوع الطلب', mode: 'الطريقة', what: 'الطلب', from_text: 'من', to_text: 'إلى', price: 'السعر', pay: 'الدفع', paid: 'اتدفع', status: 'الحالة', stage: 'المرحلة',
+  fee_pct: 'نسبة الموقع %', fee: 'العمولة', done_at: 'خلص', accepted_at: 'اتقبل', vf_ref: 'رقم عملية فودافون', closed_by: 'اتقفل بواسطة', no_show: 'العميل مردّش',
+  client: 'العميل', driver: 'السواق', day: 'اليوم', trips: 'عدد المشاوير', total: 'الإجمالي', cash: 'كاش', vf: 'فودافون كاش', net: 'الصافي',
+  stars: 'النجوم', comment: 'التعليق', from: 'من مين', to: 'لمين', request_id: 'كود المشوار', text: 'الرسالة', author: 'كاتبها', added_at: 'اتضافت', word: 'الكلمة'};
+const xval = v => v === true ? 'آه' : v === false ? 'لأ' : v && typeof v === 'object' ? JSON.stringify(v)
+  : typeof v === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d/.test(v) ? new Date(v).toLocaleString('en-GB', {hour12: false}).replace(',', '') : typeof v === 'string' && v !== '' && !isNaN(v) && v.length < 12 ? +v : v;
+function toRows(list, cols) {
+  const keys = cols || [...new Set(list.flatMap(o => Object.keys(o)))];
+  return [keys.map(k => XT[k] || k), ...list.map(o => keys.map(k => xval(o[k])))];
+}
+async function backup(kind) {
+  toast('بجهّز النسخة… استنى ثواني');
+  const names = ['profiles', 'person', 'requests', 'offers', 'updates', 'ratings', 'settlements', 'settings', 'bad_words'];
+  const order = {person: 'id', settings: 'id', bad_words: 'word'};
+  const D = {}, failed = [];
+  for (const t of names) { try { D[t] = await fetchAll(t, order[t] || 'created_at'); } catch (e) { console.error(t, e); failed.push(t); D[t] = []; } }
+  await addContacts(D.profiles);
+  const P = Object.fromEntries(D.profiles.map(p => [p.id, p])), nm = id => (P[id] || {}).name || '';
+  const stamp = dstr(new Date());
+  let blob, file;
+  if (kind === 'json') {
+    blob = new Blob([JSON.stringify({app: 'wadeeha', at: new Date().toISOString(), tables: D}, null, 1)], {type: 'application/json'});
+    file = `wadeeha-backup-${stamp}.json`;
+  } else {
+    const per = Object.fromEntries(D.person.map(x => [x.id, x]));
+    const people = D.profiles.map(p => Object.assign({}, p, per[p.id] || {}, {id: p.id, rating_sum: undefined, docs: undefined,
+      role: {admin: 'أدمن', driver: 'سواق', client: 'عميل'}[p.role] || p.role, gender: {male: 'ذكر', female: 'أنثى'}[(per[p.id] || {}).gender], marital: MARITAL[(per[p.id] || {}).marital] || (per[p.id] || {}).marital, job: JOB[(per[p.id] || {}).job] || (per[p.id] || {}).job}));
+    const trips = D.requests.map(r => ({created_at: r.created_at, status: {open: 'مستني سواق', accepted: 'شغال', done: 'خلص', cancelled: 'اتلغى'}[r.status] || r.status,
+      kind: r.kind === 'car' ? 'عربية' : 'موتوسيكل', what: r.what || r.occasion, from_text: r.from_text, to_text: r.to_text, client: nm(r.client_id), driver: nm(r.driver_id),
+      price: r.price, pay: r.pay === 'vf' ? 'فودافون كاش' : r.pay ? 'كاش' : '', paid: r.paid, fee_pct: r.fee_pct, fee: r.status === 'done' && r.price && r.fee_pct ? Math.round(r.price * r.fee_pct) / 100 : '',
+      accepted_at: r.accepted_at, done_at: r.done_at, vf_ref: r.vf_ref, no_show: r.no_show, closed_by: {auto: 'لوحده', admin: 'الأدمن'}[r.closed_by] || '', id: r.id}));
+    blob = xlsxBlob([
+      {name: 'المشاوير', rows: toRows(trips)},
+      {name: 'الناس', rows: toRows(people.map(p => { const o = Object.assign({}, p); delete o.rating_sum; delete o.docs; return o; }))},
+      {name: 'التقفيلات', rows: toRows(D.settlements.map(s => Object.assign({driver: nm(s.driver_id)}, s, {driver_id: undefined})).map(o => { delete o.driver_id; return o; }))},
+      {name: 'التقييمات', rows: toRows(D.ratings.map(x => ({created_at: x.created_at, from: nm(x.from_id), to: nm(x.to_id), stars: x.stars, comment: x.comment, request_id: x.request_id})))},
+      {name: 'العروض', rows: toRows(D.offers.map(o => ({created_at: o.created_at, driver: nm(o.driver_id), price: o.price, request_id: o.request_id})))},
+      {name: 'الرسايل', rows: toRows(D.updates.map(u => ({created_at: u.created_at, author: nm(u.author_id), text: u.text, request_id: u.request_id})))}
+    ]);
+    file = `wadeeha-${stamp}.xlsx`;
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  localStorage.setItem(BK, String(Date.now()));
+  toast(failed.length ? 'النسخة نزلت، بس في جداول ماتنزلتش: ' + failed.join('، ') : `النسخة نزلت ✅ ${D.requests.length} مشوار و${D.profiles.length} شخص`);
+}
+function backupDays() { const t = +localStorage.getItem(BK) || 0; return t ? Math.floor((Date.now() - t) / 864e5) : null; }
+function backupNag() {
+  const d = backupDays();
+  if (d !== null && d < 7) return '';
+  return `<div class="card push" style="margin-bottom:14px"><b>💾 ${d === null ? 'لسه ما عملتش نسخة احتياطية من بيانات الموقع' : `آخر نسخة احتياطية من ${d} يوم`}</b>
+    <p class="sub">الباقة المجانية مفيهاش نسخ احتياطي، فلو حصل أي غلط البيانات مش هترجع. نزّل نسخة على جهازك كل أسبوع</p>
+    <div class="row"><button class="btn sm" data-act="backup" data-how="xlsx">نزّل ملف Excel</button><button class="btn sm alt" data-tab="settings">التفاصيل</button></div></div>`;
+}
 function admin() {
   const tabs = [['pending', 'سواقين جداد (' + S.pending.length + ')'], ['live', 'الطلبات'], ['settle', 'الحساب اليومي'], ['drivers', 'السواقين'], ['people', 'العملاء والسواقين'], ['warn', 'الإنذارات'], ['settings', 'الإعدادات']];
   let body = '';
@@ -720,10 +829,15 @@ function admin() {
     <label for="plim">«هاتلي حاجة» للعميل الجديد: أقصى تمن من غير ما يدفعه مقدم (جنيه)</label><input id="plim" type="number" min="0" value="${fv('plim', S.settings.new_client_limit ?? 150)}">
     <p class="hint" style="text-align:start">العميل بيعتبر جديد لحد ما يخلّص 3 مشاوير</p>
     <button class="btn" data-act="save-set">حفظ</button></div>
+  <div class="card"><h3>💾 نسخة احتياطية</h3><p class="sub">نزّل كل بيانات الموقع على جهازك: المشاوير، السواقين والعملاء بأرقامهم، التقفيلات، التقييمات والرسايل. اعملها مرة كل أسبوع وخلّيها في مكان أمان (فلاشة أو Google Drive)، لأن فيها أرقام وبيانات الناس</p>
+    <p class="hint" style="text-align:start">${backupDays() === null ? 'لسه ما نزّلتش أي نسخة من الجهاز ده' : backupDays() === 0 ? 'آخر نسخة: النهارده ✅' : `آخر نسخة: من ${backupDays()} يوم`}</p>
+    <button class="btn" data-act="backup" data-how="xlsx">📊 نزّل ملف Excel</button>
+    <button class="btn alt" data-act="backup" data-how="json">🗄️ نزّل نسخة كاملة (للاسترجاع)</button>
+    <p class="hint" style="text-align:start">ملف Excel تفتحه وتقراه. النسخة الكاملة ملف فيه كل حاجة زي ما هي، ده اللي نرجّع منه البيانات لو حصلت مشكلة</p></div>
   <div class="card"><h3>🚫 الكلام الممنوع</h3><p class="sub">أي حد يكتب كلمة من دول في أي خانة (اسم، عنوان، طلب، رسالة، تقييم) الموقع بيرفضها. البرنامج بيمسك كمان الكلمة لو اتكتبت بحروف مكررة أو بنقط بين الحروف</p>
     <div class="row"><input id="bword" value="${fv('bword')}" placeholder="اكتب كلمة أو جملة قصيرة"><button class="btn sm" data-act="add-word" style="flex:0 0 auto">إضافة</button></div>
     <details class="ns"><summary style="color:var(--mute)">اعرض الكلمات (${(S.badWords || []).length})</summary><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">${(S.badWords || []).map(w => `<span class="tag">${esc(w.word)} <button class="back" data-act="del-word" data-id="${esc(w.word)}" aria-label="شيل ${esc(w.word)}" style="padding:0 4px;min-height:0">✕</button></span>`).join('')}</div></details></div>`;
-  return `<div class="seg" style="margin-bottom:14px">${tabs.map(([k, l]) => `<button data-tab="${k}" aria-pressed="${S.aTab === k}">${l}</button>`).join('')}</div>${body}`;
+  return `${S.aTab === 'settings' ? '' : backupNag()}<div class="seg" style="margin-bottom:14px">${tabs.map(([k, l]) => `<button data-tab="${k}" aria-pressed="${S.aTab === k}">${l}</button>`).join('')}</div>${body}`;
 }
 
 // ---------- الأحداث ----------
@@ -871,6 +985,7 @@ async function act(a, d) {
       delete S.f.stars; delete S.f.rcmt; S.toRate = null; await loadMe(); await loadRole(); toast('شكراً على تقييمك'); break;
     }
     case 'rate-later': S.rateSkip = S.rateSkip || {}; S.rateSkip[d.id] = true; S.toRate = null; delete S.f.stars; break;
+    case 'backup': await backup(d.how); break;
     case 'a-close': {
       const msg = d.how === 'cancel' ? 'متأكد إنك عاوز تلغي المشوار ده؟' : `متأكد إن المشوار خلص واتدفع ${d.how === 'vf' ? 'فودافون كاش' : 'كاش'}؟`;
       if (!confirm(msg)) return;
