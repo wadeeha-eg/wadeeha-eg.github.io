@@ -177,13 +177,16 @@ async function loadAdmin() {
   }
   if (S.aTab === 'live') {
     const J = '*,' + RDRV + ',' + RCLI;
-    const [l, u, dn, cx, of] = await Promise.all([
+    const [l, u, dn, cx, of, hd, hc] = await Promise.all([
       sb.from('requests').select(J).in('status', ['open', 'accepted']).order('created_at', {ascending: false}).limit(100),
       sb.from('requests').select(J).eq('status', 'done').eq('pay', 'vf').eq('paid', false).order('done_at', {ascending: false}).limit(50),
-      sb.from('requests').select(J).eq('status', 'done').order('done_at', {ascending: false}).limit(40),
+      sb.from('requests').select(J).eq('status', 'done').eq('admin_hidden', false).order('done_at', {ascending: false}).limit(40),
       sb.from('requests').select(J).eq('status', 'cancelled').order('created_at', {ascending: false}).limit(20),
-      sb.from('offers').select('request_id').gte('created_at', new Date(Date.now() - 48 * 3600e3).toISOString())
+      sb.from('offers').select('request_id').gte('created_at', new Date(Date.now() - 48 * 3600e3).toISOString()),
+      S.showHidden ? sb.from('requests').select(J).eq('status', 'done').eq('admin_hidden', true).order('done_at', {ascending: false}).limit(40) : Promise.resolve({data: []}),
+      sb.from('requests').select('id', {count: 'exact', head: true}).eq('status', 'done').eq('admin_hidden', true)
     ]);
+    S.hiddenList = hd.data || []; S.hiddenCount = hc.count || 0;
     S.live = l.data || []; S.unpaid = u.data || []; S.doneList = dn.data || []; S.cxList = cx.data || [];
     S.offerCount = {}; (of.data || []).forEach(o => S.offerCount[o.request_id] = (S.offerCount[o.request_id] || 0) + 1);
   }
@@ -730,9 +733,9 @@ function invText(d, trips, day) {
 const who = (p, l) => p ? `${l} <b>${esc(p.name || '')}</b> <a href="tel:${esc(p.phone)}" dir="ltr">${esc(p.phone || '')}</a>` : '';
 const kindTag = r => `<span class="tag">${r.kind === 'car' ? esc(r.occasion || 'عربية') : r.mode === 'bring' ? 'هاتلي حاجة' : 'وصّل حاجة'}</span>`;
 const when = t => t ? new Date(t).toLocaleDateString('ar-EG', {day: 'numeric', month: 'short'}) + ' ' + hm(t) : '';
-function aRow(r, tag) {
+function aRow(r, tag, btn) {
   return `<div class="req"><div class="r1"><span>${kindTag(r)} ${tag}</span>${r.price ? `<b>${money(cTot(r.price, r))} · ${r.pay === 'vf' ? 'فودافون كاش' : 'كاش'}</b>` : ''}</div>
-    <p class="who2">${who(r.client, '👤 العميل:')}${r.driver ? '<br>' + who(r.driver, '🛵 السواق:') : ''}</p>${route(r)}</div>`;
+    <p class="who2">${who(r.client, '👤 العميل:')}${r.driver ? '<br>' + who(r.driver, '🛵 السواق:') : ''}</p>${route(r)}${btn ? `<div class="row" style="margin-top:8px">${btn}</div>` : ''}</div>`;
 }
 function liveTab() {
   const open = S.live.filter(r => r.status === 'open'), run = S.live.filter(r => r.status === 'accepted');
@@ -743,7 +746,7 @@ function liveTab() {
     + (r.delivered_at ? ' <span class="tag ok">السواق سلّم</span>' : '') + (r.received_at ? ' <span class="tag ok">العميل استلم</span>' : '');
   return `<div class="kpis" style="margin-bottom:14px"><div class="kpi"><small>مستنية سواق</small><b>${open.length}</b></div><div class="kpi"><small>شغالة دلوقتي</small><b>${run.length}</b></div><div class="kpi"><small>وصلت النهارده</small><b>${doneToday.length}</b></div></div>
   <div class="card"><h3>⏳ مستنية سواق (${open.length})</h3><p class="sub">طلبات لسه العميل مختارش سواق ليها</p>
-    ${open.length ? open.map(r => aRow(r, `<small style="color:var(--mute)">من ${when(r.created_at)} · ${S.offerCount[r.id] ? S.offerCount[r.id] + ' عرض سعر' : '<span class="tag warn">لسه مفيش عروض</span>'}</small>`)).join('') : '<p class="empty">مفيش</p>'}</div>
+    ${open.length ? open.map(r => aRow(r, `<small style="color:var(--mute)">من ${when(r.created_at)} · ${S.offerCount[r.id] ? S.offerCount[r.id] + ' عرض سعر' : '<span class="tag warn">لسه مفيش عروض</span>'}</small>`, `<button class="btn sm bad" data-act="a-del" data-id="${esc(r.id)}">🗑️ احذف الطلب</button>`)).join('') : '<p class="empty">مفيش</p>'}</div>
   <div class="card"><h3>🛵 شغالة دلوقتي (${run.length})</h3><p class="sub">السواق اتفق مع العميل وفي الطريق</p>
     ${run.length ? run.map(r => aRow(r, stageTxt(r) + ` <small style="color:var(--mute)">من ${when(r.accepted_at)}</small>` + (minsSince(r.accepted_at) > 180 ? ' <span class="tag bad">⏰ متعلق</span>' : ''))
       + `<details class="ns" style="margin:-6px 0 12px"><summary>⚙️ اقفل المشوار ده بإيدك</summary><p class="sub">استخدمها لو المشوار خلص فعلاً والطرفين ماأكدوش، أو لو في مشكلة</p>
@@ -751,9 +754,11 @@ function liveTab() {
   <div class="card"><h3>💳 تحويلات فودافون كاش مستنية تأكيد (${S.unpaid.length})</h3>
     ${S.unpaid.length ? S.unpaid.map(r => `<div class="req"><div class="r1"><b>${money(r.price)} من ${esc(r.client?.name)}</b><span>${r.vf_ref ? 'رقم العملية ' + esc(r.vf_ref) : '<span class="tag warn">العميل لسه مكتبش رقم العملية</span>'}</span></div><small style="color:var(--mute)">${esc(r.from_text)} ← ${esc(r.to_text)} · السواق ${esc(r.driver?.name)}</small><div style="margin-top:8px"><button class="btn sm" data-act="confirm" data-id="${esc(r.id)}">وصلني، أكّد الدفع</button></div></div>`).join('') : '<p class="empty">مفيش</p>'}</div>
   <div class="card"><h3>✅ وصلت (آخر ${S.doneList.length})</h3>
-    ${S.doneList.length ? S.doneList.map(r => aRow(r, `<small style="color:var(--mute)">وصلت ${when(r.done_at)} · ${r.pay === 'vf' ? 'فودافون كاش' : 'كاش'}</small>${r.closed_by === 'auto' ? ' <span class="tag warn">اتقفل لوحده</span>' : r.closed_by === 'admin' ? ' <span class="tag warn">انت قفلته</span>' : ''}${r.d_pay && r.c_pay && r.d_pay !== r.c_pay ? ` <span class="tag bad">⚠️ السواق قال ${r.d_pay === 'vf' ? 'فودافون' : 'كاش'} والعميل قال ${r.c_pay === 'vf' ? 'فودافون' : 'كاش'}</span>` : ''}`)).join('') : '<p class="empty">لسه مفيش</p>'}</div>
+    ${S.doneList.length ? S.doneList.map(r => aRow(r, `<small style="color:var(--mute)">وصلت ${when(r.done_at)} · ${r.pay === 'vf' ? 'فودافون كاش' : 'كاش'}</small>${r.closed_by === 'auto' ? ' <span class="tag warn">اتقفل لوحده</span>' : r.closed_by === 'admin' ? ' <span class="tag warn">انت قفلته</span>' : ''}${r.d_pay && r.c_pay && r.d_pay !== r.c_pay ? ` <span class="tag bad">⚠️ السواق قال ${r.d_pay === 'vf' ? 'فودافون' : 'كاش'} والعميل قال ${r.c_pay === 'vf' ? 'فودافون' : 'كاش'}</span>` : ''}`, `<button class="btn sm alt" data-act="a-hide" data-h="1" data-id="${esc(r.id)}">👁️ اخفيه من القايمة</button>`)).join('') : '<p class="empty">لسه مفيش</p>'}
+    ${S.hiddenCount ? `<button class="btn sm alt" data-act="a-hidden" style="margin-top:10px">${S.showHidden ? 'اقفل المخفية' : `👁️ اعرض المخفية (${S.hiddenCount})`}</button>` : ''}
+    ${S.showHidden && S.hiddenList.length ? `<p class="sub" style="margin-top:10px">مخفية من القايمة بس، ولسه محسوبة في الحسابات والنسخة الاحتياطية</p>${S.hiddenList.map(r => aRow(r, `<small style="color:var(--mute)">وصلت ${when(r.done_at)}</small> <span class="tag">مخفي</span>`, `<button class="btn sm alt" data-act="a-hide" data-h="0" data-id="${esc(r.id)}">رجّعه للقايمة</button>`)).join('')}` : ''}</div>
   <div class="card"><h3>❌ اتلغت</h3>
-    ${S.cxList.length ? S.cxList.map(r => aRow(r, r.no_show ? `<span class="tag bad">العميل مردّش</span> <small>${esc(r.no_show_note || '')}</small>` : r.closed_by === 'admin' ? '<span class="tag warn">انت لغيته</span>' : '<small style="color:var(--mute)">العميل لغاها قبل ما يختار سواق</small>')).join('') : '<p class="empty">مفيش</p>'}</div>`;
+    ${S.cxList.length ? S.cxList.map(r => aRow(r, r.no_show ? `<span class="tag bad">العميل مردّش</span> <small>${esc(r.no_show_note || '')}</small>` : r.closed_by === 'admin' ? '<span class="tag warn">انت لغيته</span>' : '<small style="color:var(--mute)">العميل لغاها قبل ما يختار سواق</small>', r.no_show ? '' : `<button class="btn sm bad" data-act="a-del" data-id="${esc(r.id)}">🗑️ احذف الطلب</button>`)).join('') : '<p class="empty">مفيش</p>'}</div>`;
 }
 function pinfo(id) {
   const x = (S.personMap || {})[id]; if (!x) return '';
@@ -1171,6 +1176,18 @@ async function act(a, d) {
     case 'backup': await backup(d.how); break;
     case 'pview': S.pSel = d.id; S.pData = null; render(); await loadPerson(d.id); render(); scrollTo(0, 0); return;
     case 'pback': S.pSel = null; S.pData = null; render(); return;
+    case 'a-del': {
+      if (!confirm('هتحذف الطلب ده نهائي، هو وعروضه ورسايله، ومش هيرجع. متأكد؟')) return;
+      const {data, error} = await sb.rpc('admin_delete_request', {p_req: d.id});
+      if (error) throw error;
+      if (data && data.length) { try { await sb.storage.from('trip').remove(data); } catch (x) { console.error(x); } }
+      await loadAdmin(); toast('الطلب اتحذف'); break;
+    }
+    case 'a-hide': {
+      const {error} = await sb.rpc('admin_hide', {p_req: d.id, p_hide: d.h === '1'});
+      if (error) throw error; await loadAdmin(); toast(d.h === '1' ? 'اتخفى من القايمة، وبيفضل محسوب في الحسابات' : 'رجع للقايمة'); break;
+    }
+    case 'a-hidden': { S.showHidden = !S.showHidden; await loadAdmin(); break; }
     case 'a-close': {
       const msg = d.how === 'cancel' ? 'متأكد إنك عاوز تلغي المشوار ده؟' : `متأكد إن المشوار خلص واتدفع ${d.how === 'vf' ? 'فودافون كاش' : 'كاش'}؟`;
       if (!confirm(msg)) return;
