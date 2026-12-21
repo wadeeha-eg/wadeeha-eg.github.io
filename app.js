@@ -146,12 +146,13 @@ async function loadDriver() {
   if (S.me.driver_status !== 'approved') return;
   const since = new Date(Date.now() - 6 * 3600e3).toISOString();
   const [a, b] = dayRange(dstr(new Date()));
-  const [open, cur, mine, today, setl] = await Promise.all([
+  const [open, cur, mine, today, setl, pay] = await Promise.all([
     sb.from('requests').select('*').eq('status', 'open').eq('kind', S.me.vehicle_type).gte('created_at', since).order('created_at', {ascending: false}),
     sb.from('requests').select('*,' + RCLI).eq('driver_id', S.me.id).eq('status', 'accepted').order('accepted_at').limit(1),
     sb.from('offers').select('request_id,price').eq('driver_id', S.me.id).gte('created_at', since),
     sb.from('requests').select('*,' + RCLI).eq('driver_id', S.me.id).eq('status', 'done').gte('done_at', new Date(Date.now() - 7 * 864e5).toISOString()).order('done_at'),
-    sb.from('settlements').select('*').eq('driver_id', S.me.id).order('day', {ascending: false}).limit(14)
+    sb.from('settlements').select('*').eq('driver_id', S.me.id).order('day', {ascending: false}).limit(14),
+    sb.rpc('pay_list', {p_driver: S.me.id, p_back: 30})
   ]);
   S.open = open.data || [];
   S.cur = (cur.data || [])[0] || null;
@@ -160,7 +161,7 @@ async function loadDriver() {
   const ta = new Date(a), tb = new Date(b);
   S.today = week.filter(t => { const x = new Date(t.done_at); return x >= ta && x < tb; });
   await findToRate(week);
-  S.settlements = setl.data || [];
+  S.settlements = setl.data || []; S.pay = pay.data || [];
   if (S.cur) await addContacts([S.cur.client]);
   await loadUpdates();
 }
@@ -169,6 +170,7 @@ async function loadAdmin() {
   const all = p.data || [];
   S.pending = all.filter(d => d.driver_status === 'pending');
   S.drivers = all.filter(d => d.driver_status !== 'pending');
+  const pl = await sb.rpc('pay_list', {p_driver: null, p_back: 30}); S.payAll = pl.data || [];
   if (S.aTab === 'pending') {
     await sign('docs', S.pending.flatMap(d => Object.values(d.docs || {})));
     if (S.pending.length) { const pe = await sb.from('person').select('*').in('id', S.pending.map(p => p.id)); S.personMap = Object.assign(S.personMap || {}, Object.fromEntries((pe.data || []).map(x => [x.id, x]))); }
@@ -629,9 +631,34 @@ function noShowBox() {
     <textarea id="nsnote" placeholder="مثلاً: اتصلت بيه 3 مرات ومردّش، ووقفت تحت البيت ربع ساعة">${fv('nsnote')}</textarea>
     <button class="btn bad" data-act="no-show">اقفل المشوار وبلّغ</button></details>`;
 }
+// ---------- تحويلات الحساب (بتأكيد من اللي استلم) ----------
+const dayName = d => new Date(d + 'T12:00:00').toLocaleDateString('ar-EG', {weekday: 'long', day: 'numeric', month: 'long'});
+const isLate = () => (S.pay || []).some(x => x.late);
+const owedLate = () => r2(sum((S.pay || []).filter(x => x.late), x => -x.balance));
+function lateBanner() {
+  return isLate() ? `<div class="card bad-card"><b>⛔ مش هتقدر تقدّم على طلبات جديدة</b><p class="sub" style="margin:4px 0 0">عليك <b>${money(owedLate())}</b> لوديها من يوم عدّى عليه أكتر من يوم. حوّلهم على ${esc(S.settings.vf_number)} واكتب رقم العملية تحت، وهترجع تشتغل على طول</p></div>` : '';
+}
+function payRow(x, adm, name) {
+  const key = (adm ? x.driver_id + '-' : '') + x.day, b = +x.balance;
+  const head = `<div class="r1"><b>${adm ? esc(name) + ' · ' : ''}${dayName(x.day)}</b>${x.late ? '<span class="tag bad">متأخر</span>' : ''}</div><small style="color:var(--mute)">${x.n} مشوار · نسبة وديها ${money(x.fee)}</small>`;
+  const form = (lbl, btn) => `<label for="pref-${esc(key)}">${lbl}</label><div class="row"><input id="pref-${esc(key)}" inputmode="numeric" value="${fv('pref-' + key)}" placeholder="رقم العملية من رسالة فودافون"><button class="btn sm" data-act="pay-send" data-day="${esc(x.day)}" ${adm ? `data-drv="${esc(x.driver_id)}"` : ''} style="flex:0 0 auto">${btn}</button></div>`;
+  const answer = `<div class="row" style="margin-top:8px"><button class="btn sm" data-act="pay-ok" data-id="${esc(x.pend_id)}">${adm ? 'استلمتها ✅' : 'وصلتني ✅'}</button><button class="btn sm bad" data-act="pay-no" data-id="${esc(x.pend_id)}">موصلتش ❌</button></div>`;
+  let body;
+  if (x.pend_id && x.pend_dir === 'to_admin') body = adm ? `<p class="pay-msg">السواق بيقول حوّل <b>${money(x.pend_amount)}</b> · رقم العملية <b dir="ltr">${esc(x.pend_ref)}</b><br><small>اتأكد من رسالة فودافون كاش قبل ما توافق</small></p>${answer}` : `<p class="tag">⏳ حوّلت ${money(x.pend_amount)} (رقم العملية ${esc(x.pend_ref)})، مستني وديها تأكد</p>`;
+  else if (x.pend_id) body = adm ? `<p class="tag">⏳ حوّلتله ${money(x.pend_amount)} (رقم العملية ${esc(x.pend_ref)})، مستني السواق يأكد</p>` : `<p class="pay-msg">وديها حوّلتلك <b>${money(x.pend_amount)}</b> · رقم العملية <b dir="ltr">${esc(x.pend_ref)}</b><br><small>اتأكد إنها وصلتك على فودافون كاش</small></p>${answer}`;
+  else if (b < 0) body = `<p class="pay-msg">${adm ? `عليه <b>${money(-b)}</b> لوديها` : `عليك <b>${money(-b)}</b> لوديها، حوّلهم على <b dir="ltr">${esc(S.settings.vf_number)}</b>`}</p>${x.rej_dir === 'to_admin' ? `<p class="tag warn">❌ ${adm ? 'رفضت' : 'وديها قالت إن'} التحويل اللي فات ${adm ? '' : 'موصلش'}${x.rej_note ? ' · ' + esc(x.rej_note) : ''}</p>` : ''}${adm ? '' : form('بعد ما تحوّل اكتب رقم العملية', 'حوّلت ✅')}`;
+  else body = `<p class="pay-msg">${adm ? `ليه <b>${money(b)}</b> عندك` : `ليك <b>${money(b)}</b> عند وديها، هتتحوّلك على رقمك`}</p>${x.rej_dir === 'to_driver' ? `<p class="tag warn">❌ ${adm ? 'السواق قال إن التحويل اللي فات موصلوش' : 'قلت إن التحويل اللي فات موصلكش، وديها هتراجع'}${x.rej_note ? ' · ' + esc(x.rej_note) : ''}</p>` : ''}${adm ? form('حوّله واكتب رقم العملية', 'حوّلت ✅') : ''}`;
+  return `<div class="req">${head}${body}</div>`;
+}
+const payOpen = rows => (rows || []).filter(x => Math.abs(+x.balance) >= 0.01 || x.pend_id);
+function driverPayCard() {
+  const rows = payOpen(S.pay);
+  return rows.length ? `<div class="card"><h3>💰 حسابك مع وديها</h3><p class="sub">كل تحويل بيتأكد من اللي استلمه. اللي عليك من يوم لازم يتحوّل قبل آخر اليوم اللي بعده</p>${rows.map(x => payRow(x, false)).join('')}</div>` : '';
+}
 // السواق: سعر العميل + يوافق عليه أو يقدّم سعر تاني، وجنبه هياخد كام بعد نسبة وديها
 const netOut = (v, r) => v > 0 ? `هتاخد<b>${money(dNet(v, r))}</b>` : `هتاخد<b>—</b>`;
 function bidBox(r) {
+  if (isLate()) return '<p class="tag bad" style="margin-top:8px">حوّل اللي عليك لوديها الأول علشان تقدر تقدّم</p>';
   const f = fees(r), id = esc(r.id), cp = +r.client_price || 0;
   const note = f.d ? `وديها بتخصم ${pctTxt(f.d)} من السعر` : '';
   return `${cp ? `<div class="cprice"><div><small>العميل عارض</small><b>${money(cp)}</b><small>${f.d ? `هتاخد منهم ${money(dNet(cp, r))}` : ''}</small></div><button class="btn sm" data-act="bid" data-id="${id}" data-p="${cp}">موافق على سعره</button></div>` : ''}
@@ -644,6 +671,7 @@ function driver() {
   const lab = q && (q.kind === 'car' ? ['وصلت للعميل واتحركنا', 'الحجز خلص'] : q.mode === 'send' ? ['استلمت الحاجة', 'سلّمت الحاجة'] : ['اشتريت الطلب', 'وصّلت الطلب']);
   return `<div class="card"><div class="row"><div class="av" style="flex:0 0 auto">${ini(me.name)}</div><div style="flex:3"><b>${esc(me.name)}</b><br><small style="color:var(--mute)">${me.vehicle_type === 'car' ? 'عربية' : 'موتوسيكل'} · ${esc(me.vehicle_desc)} · تقييمك ${stars(me.rating, me.rating_count)}</small></div></div>
   <div class="switch" style="margin-top:14px"><div><b>${me.online ? 'متاح للطلبات' : 'مش متاح دلوقتي'}</b><br><small style="color:var(--mute)">${me.online ? (S.push === 'on' ? 'هيجيلك إشعار بكل طلب جديد حتى لو التطبيق مقفول' : 'هيجيلك إشعار بكل طلب جديد طول ما التطبيق مفتوح') : 'افتح علشان تشوف الطلبات'}</small></div><button class="tog" data-act="online" aria-pressed="${!!me.online}" aria-label="متاح"></button></div></div>
+  ${lateBanner()}
   ${S.toRate && !q ? rateCard(S.toRate, 'العميل ' + (S.toRate.client?.name || '')) : ''}
   ${q ? `<div class="card" style="border-color:var(--main)"><h3>المشوار الحالي</h3>
     <p><b>${esc(q.client?.name)}</b></p>
@@ -663,6 +691,7 @@ function driver() {
   <h3>طلبات جديدة ${me.online ? `(${S.open.length})` : ''}</h3>
   ${!me.online ? '<p class="empty">افتح "متاح" علشان تشوف الطلبات</p>' : S.open.length ? S.open.map(r => `<div class="req"><div class="r1"><span class="tag">${r.kind === 'car' ? esc(r.occasion) : r.mode === 'bring' ? 'هاتلي حاجة' : 'وصّل حاجة'}</span><small style="color:var(--mute)">${hm(r.created_at)}</small></div><p style="margin:6px 0">${trust(r)}</p>${route(r)}
     ${S.myOffers[r.id] ? `<p class="tag ok">قدّمت بـ ${money(S.myOffers[r.id])} (هتاخد ${money(dNet(S.myOffers[r.id], r))})، مستني رد العميل</p>` : bidBox(r)}</div>`).join('') : '<p class="empty">مفيش طلبات دلوقتي. أول ما عميل يطلب هيجيلك إشعار</p>'}
+  ${driverPayCard()}
   ${dayCard(S.today, me, false)}
   ${S.settlements.length ? `<div class="card"><h3>حساباتك اللي فاتت</h3>${S.settlements.map(s => `<div class="req"><div class="r1"><b>${esc(s.day)}</b><span>${s.trips} مشوار · ${money(s.total)}</span></div><small>${s.net >= 0 ? 'اتحوّلك ' + money(s.net) : 'حوّلت ' + money(-s.net)} · نسبة الموقع ${money(s.fee)}</small></div>`).join('')}</div>` : ''}`;
 }
@@ -926,6 +955,20 @@ function backupNag() {
     <p class="sub">الباقة المجانية مفيهاش نسخ احتياطي، فلو حصل أي غلط البيانات مش هترجع. نزّل نسخة على جهازك كل أسبوع</p>
     <div class="row"><button class="btn sm" data-act="backup" data-how="xlsx">نزّل ملف Excel</button><button class="btn sm alt" data-tab="settings">التفاصيل</button></div></div>`;
 }
+const drvName = id => (S.drivers.find(d => d.id === id) || S.pending.find(d => d.id === id) || {}).name || 'سواق';
+const payWaiting = () => (S.payAll || []).filter(x => x.pend_id && x.pend_dir === 'to_admin');
+function payNag() {
+  const n = payWaiting().length;
+  return n ? `<div class="card push"><b>🔔 ${n === 1 ? 'تحويل من سواق مستني' : n + ' تحويلات من السواقين مستنية'} تأكيدك</b><div class="row"><button class="btn sm" data-tab="settle">افتح</button></div></div>` : '';
+}
+function payAdminCards() {
+  const wait = payWaiting(), open = payOpen(S.payAll).filter(x => !(x.pend_id && x.pend_dir === 'to_admin'));
+  const owe = r2(sum(open.filter(x => +x.balance < 0), x => -x.balance)), give = r2(sum(open.filter(x => +x.balance > 0), x => +x.balance));
+  return `<div class="card"><h3>🔔 تحويلات مستنية تأكيدك (${wait.length})</h3>${wait.length ? wait.map(x => payRow(x, true, drvName(x.driver_id))).join('') : '<p class="empty">مفيش</p>'}</div>
+  <div class="card"><h3>📒 الحسابات المفتوحة</h3><div class="kpis"><div class="kpi"><small>ليك عند السواقين</small><b>${money(owe)}</b></div><div class="kpi"><small>عليك للسواقين</small><b>${money(give)}</b></div></div>
+  ${open.length ? open.map(x => payRow(x, true, drvName(x.driver_id))).join('') : '<p class="empty">كل الحسابات متقفلة ✅</p>'}
+  <p class="hint" style="text-align:start">السواق اللي عليه فلوس من يوم عدّى عليه أكتر من يوم ومابعتش تحويل، بيتوقف عن التقديم على الطلبات لوحده لحد ما يحوّل</p></div>`;
+}
 function admin() {
   const tabs = [['pending', 'سواقين جداد (' + S.pending.length + ')'], ['live', 'الطلبات'], ['settle', 'الحساب اليومي'], ['drivers', 'السواقين'], ['people', 'العملاء والسواقين'], ['warn', 'الإنذارات'], ['settings', 'الإعدادات']];
   let body = '';
@@ -942,12 +985,12 @@ function admin() {
     const cur = people.find(x => x.d.id === S.sel);
     const all = calc(S.dayTrips);
     const done = cur && S.daySettled.find(s => s.driver_id === cur.d.id);
-    body = `<div class="row" style="margin-bottom:12px"><div><label for="day" style="margin-top:0">اليوم</label><input id="day" type="date" value="${esc(S.day)}"></div></div>
+    body = `${payAdminCards()}<h3 style="margin-top:18px">📅 حساب يوم بيوم</h3><div class="row" style="margin-bottom:12px"><div><label for="day" style="margin-top:0">اليوم</label><input id="day" type="date" value="${esc(S.day)}"></div></div>
     <div class="kpis"><div class="kpi"><small>كل المشاوير</small><b>${all.n}</b></div><div class="kpi"><small>إجمالي التوصيلات</small><b>${money(all.total)}</b></div><div class="kpi"><small>ربح الموقع</small><b style="color:var(--acc)">${money(all.fee)}</b></div></div>
     ${people.length ? `<div class="cols"><div class="card dlist"><h3>السواقين</h3>${people.map(({d, trips}) => { const c = calc(trips), ok = S.daySettled.some(s => s.driver_id === d.id); return `<button class="it" data-sel="${esc(d.id)}" aria-pressed="${d.id === S.sel}"><div class="av">${ini(d.name)}</div><div style="flex:1"><b>${esc(d.name)}</b><br><small style="color:var(--mute)">${c.n} مشوار · ${money(c.total)}</small></div>${ok ? '<span class="tag ok">اتقفل</span>' : c.net >= 0 ? `<span class="tag ok">ليه ${money(c.net)}</span>` : `<span class="tag warn">عليه ${money(-c.net)}</span>`}</button>`; }).join('')}</div>
     <div>${dayCard(cur.trips, cur.d, true)}
     <div class="card"><h3>الفاتورة</h3>${done ? '<p class="tag ok">الحساب ده اتقفل</p>' : ''}<div class="inv">${esc(invText(cur.d, cur.trips, S.day))}</div>
-    <div class="row" style="margin-top:12px"><a class="btn sm" href="https://wa.me/${intl(cur.d.phone)}?text=${encodeURIComponent(invText(cur.d, cur.trips, S.day))}" target="_blank" rel="noopener">ابعتها واتساب</a><button class="btn sm alt" data-act="copy" data-t="${esc(invText(cur.d, cur.trips, S.day))}">انسخ</button>${done ? '' : `<button class="btn sm" data-act="settle" data-id="${esc(cur.d.id)}">اقفل حساب اليوم</button>`}</div></div></div></div>` : '<div class="card empty">مفيش مشاوير خلصت في اليوم ده</div>'}`;
+    <div class="row" style="margin-top:12px"><a class="btn sm" href="https://wa.me/${intl(cur.d.phone)}?text=${encodeURIComponent(invText(cur.d, cur.trips, S.day))}" target="_blank" rel="noopener">ابعتها واتساب</a><button class="btn sm alt" data-act="copy" data-t="${esc(invText(cur.d, cur.trips, S.day))}">انسخ</button>${done || S.day >= String(S.settings.pay_since || '').slice(0, 10) ? '' : `<button class="btn sm" data-act="settle" data-id="${esc(cur.d.id)}">اقفل حساب اليوم</button>`}</div></div></div></div>` : '<div class="card empty">مفيش مشاوير خلصت في اليوم ده</div>'}`;
   }
   if (S.aTab === 'drivers') body = `<div class="card">${S.drivers.length ? S.drivers.map(d => `<div class="req"><div class="r1"><b>${esc(d.name)} <span class="tag ${d.driver_status === 'approved' ? 'ok' : 'bad'}">${d.driver_status === 'approved' ? 'شغال' : 'موقوف'}</span> ${d.online ? '<span class="tag ok">متاح دلوقتي</span>' : ''}</b>
     <button class="btn sm ${d.driver_status === 'approved' ? 'bad' : ''}" data-act="${d.driver_status === 'approved' ? 'reject' : 'approve'}" data-id="${esc(d.id)}">${d.driver_status === 'approved' ? 'إيقاف' : 'تشغيل'}</button></div>
@@ -969,7 +1012,7 @@ function admin() {
   <div class="card"><h3>🚫 الكلام الممنوع</h3><p class="sub">أي حد يكتب كلمة من دول في أي خانة (اسم، عنوان، طلب، رسالة، تقييم) الموقع بيرفضها. البرنامج بيمسك كمان الكلمة لو اتكتبت بحروف مكررة أو بنقط بين الحروف</p>
     <div class="row"><input id="bword" value="${fv('bword')}" placeholder="اكتب كلمة أو جملة قصيرة"><button class="btn sm" data-act="add-word" style="flex:0 0 auto">إضافة</button></div>
     <details class="ns"><summary style="color:var(--mute)">اعرض الكلمات (${(S.badWords || []).length})</summary><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">${(S.badWords || []).map(w => `<span class="tag">${esc(w.word)} <button class="back" data-act="del-word" data-id="${esc(w.word)}" aria-label="شيل ${esc(w.word)}" style="padding:0 4px;min-height:0">✕</button></span>`).join('')}</div></details></div>`; }
-  return `${S.aTab === 'settings' ? '' : backupNag()}<div class="seg" style="margin-bottom:14px">${tabs.map(([k, l]) => `<button data-tab="${k}" aria-pressed="${S.aTab === k}">${l}</button>`).join('')}</div>${body}`;
+  return `${S.aTab === 'settle' ? '' : payNag()}${S.aTab === 'settings' ? '' : backupNag()}<div class="seg" style="margin-bottom:14px">${tabs.map(([k, l]) => `<button data-tab="${k}" aria-pressed="${S.aTab === k}">${l}</button>`).join('')}</div>${body}`;
 }
 
 // ---------- الأحداث ----------
@@ -1186,6 +1229,23 @@ async function act(a, d) {
       if (error) throw error; await loadAdmin(); toast(a === 'block' ? 'العميل اتحظر' : 'تمام، اتفك'); break;
     }
     case 'confirm': { const {error} = await sb.rpc('confirm_paid', {p_req: d.id}); if (error) throw error; await loadAdmin(); toast('اتأكد الدفع، والحساب اتحدّث'); break; }
+    case 'pay-send': {
+      const key = (d.drv ? d.drv + '-' : '') + d.day, ref = val('pref-' + key).trim();
+      if (ref.length < 4) return toast('اكتب رقم العملية من رسالة فودافون كاش');
+      const {error} = await sb.rpc('pay_send', d.drv ? {p_day: d.day, p_ref: ref, p_driver: d.drv} : {p_day: d.day, p_ref: ref});
+      if (error) throw error;
+      delete S.f['pref-' + key];
+      if (me.role === 'admin') { await loadAdmin(); toast('اتبعت، والسواق هيأكد الاستلام'); } else { await loadDriver(); toast('اتبعت لوديها، وهتأكد أول ما تشوف التحويل'); }
+      break;
+    }
+    case 'pay-ok': case 'pay-no': {
+      if (a === 'pay-no' && !confirm('متأكد إن الفلوس موصلتش؟ هتأكد من رسايل فودافون كاش الأول')) return;
+      const {error} = await sb.rpc('pay_answer', {p_id: d.id, p_ok: a === 'pay-ok'});
+      if (error) throw error;
+      if (me.role === 'admin') await loadAdmin(); else await loadDriver();
+      toast(a === 'pay-ok' ? 'تمام، اتأكد ✅' : 'اتبلّغ إن التحويل موصلش');
+      break;
+    }
     case 'settle': {
       const trips = S.dayTrips.filter(t => t.driver_id === d.id), c = calc(trips);
       const {error} = await sb.from('settlements').upsert({driver_id: d.id, day: S.day, trips: c.n, total: c.total, cash: c.cash, vf: c.vf, fee: c.fee, net: c.net}, {onConflict: 'driver_id,day'});
