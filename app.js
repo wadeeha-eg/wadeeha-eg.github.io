@@ -606,11 +606,16 @@ const localDT = d => new Date(d - d.getTimezoneOffset() * 60000).toISOString().s
 const stopsSum = () => { let t = 0; for (let i = 0; i < rowsN('nst'); i++) t += Math.max(0, +S.f['sc' + i] || 0); return t; };
 const xBtn = (k, i, l) => `<button class="x" data-rdel="${k}" data-i="${i}" aria-label="${l}">✕</button>`;
 // تمن الحاجات أكتر من الحد: العميل يحوّله للسواق فودافون كاش قبل ما يشتري، والسواق يأكد إنه وصله
+// العميل براحته: يحوّل نص الحساب أو الحساب كله (الحاجات + التوصيل)، والباقي كاش عند الاستلام
+const depTotal = r => Math.ceil((+r.item_cost || 0) + cTot(r.price, r));
+const depAmt = (r, half) => half ? Math.ceil(depTotal(r) / 2) : depTotal(r);
 function depBox(r, d) {
-  const ph = String(d.phone || '').replace(/\D/g, ''), amt = Math.ceil(+r.item_cost || 0);
+  const ph = String(d.phone || '').replace(/\D/g, ''), half = S.f.dhalf !== 'full', tot = depTotal(r), amt = depAmt(r, half);
   const sent = S.updates.some(u => u.author_id === S.me.id && /^💵 حوّلتلك/.test(u.text || ''));
-  return `<div class="card push dep"><b>💵 حوّل تمن الحاجات للسواق</b>
-    <p class="sub">علشان تمن الحاجات أكتر من ${money(S.settings.new_client_limit ?? 150)}، حوّل <b>${money(amt)}</b> للسواق على فودافون كاش، وهو هيأكد إنها وصلته ويروح يشتري. التوصيل (${money(cTot(r.price, r))}) بتدفعه زي ما اتفقتوا</p>
+  return `<div class="card push dep"><b>💵 حوّل للسواق قبل ما يشتري</b>
+    <p class="sub">علشان تمن الحاجات أكتر من ${money(S.settings.new_client_limit ?? 150)}، حوّل للسواق على فودافون كاش، وهو هيأكد إنها وصلته ويروح يشتري.<br>الحساب كله: الحاجات حوالي ${money(Math.ceil(+r.item_cost || 0))} + التوصيل ${money(cTot(r.price, r))} = <b>${money(tot)}</b></p>
+    ${sent ? '' : `<label>براحتك، هتحوّل قد إيه؟</label><div class="seg"><button data-dhalf="half" aria-pressed="${half}">نص الحساب<small> (${money(depAmt(r, true))})</small></button><button data-dhalf="full" aria-pressed="${!half}">الحساب كله<small> (${money(tot)})</small></button></div>
+    <div class="tot" style="font-size:15px">${half ? `هتحوّل <b>${money(amt)}</b> دلوقتي، والباقي <b>${money(tot - amt)}</b> تدفعه كاش للسواق لما يوصلك` : `هتحوّل <b>${money(tot)}</b> دلوقتي، ومش هتدفع حاجة تاني لما يوصلك`}</div>`}
     <div class="vf">رقم فودافون كاش بتاع السواق:<div class="num" dir="ltr">${esc(d.phone || '')}</div><button class="btn sm alt" data-act="copy" data-t="${esc(d.phone || '')}">انسخ الرقم</button></div>
     ${sent ? `<p class="tag ok">✅ بلّغت السواق إنك حوّلت، مستنيه يأكد إن الفلوس وصلته</p>` : `${ph ? `<a class="btn" href="tel:*9*7*${ph}*${amt}%23">📲 حوّل ${money(amt)} للسواق دلوقتي</a>
     <p class="hint">الزرار بيفتح كود فودافون كاش جاهز بالرقم والمبلغ، وانت بتكتب الرقم السري بتاعك بس. لو مفتحش، حوّل يدوي من محفظتك على الرقم اللي فوق</p>` : ''}
@@ -705,11 +710,11 @@ function trust(r) {
 function depMsg(q) {
   const u = S.updates.slice().reverse().find(x => x.author_id === q.client_id && /^💵 حوّلتلك/.test(x.text || ''));
   if (!u) return '<p class="tag warn">العميل لسه ما بلّغش إنه حوّل</p>';
-  const ref = (u.text.match(/رقم العملية: ([^.]+)/) || [])[1] || '';
-  return `<div class="vf">العميل بيقول إنه حوّل (${hm(u.created_at)})${ref ? `<br>🧾 رقم العملية:<div class="num" dir="ltr">${esc(ref)}</div>` : ''}<small>قارنه بالرسالة اللي جاتلك من فودافون قبل ما تأكد</small></div>`;
+  const ref = (u.text.match(/رقم العملية: ([^.]+)/) || [])[1] || '', how = (u.text.match(/^💵 حوّلتلك ([^·]+)/) || [])[1] || '';
+  return `<div class="vf">العميل بيقول إنه حوّلك ${esc(how.trim())} (${hm(u.created_at)})${ref ? `<br>🧾 رقم العملية:<div class="num" dir="ltr">${esc(ref)}</div>` : ''}<small>قارنه بالرسالة اللي جاتلك من فودافون قبل ما تأكد</small></div>`;
 }function confirmBox(q) {
   return `<div class="card push" style="margin:12px 0"><b>💵 استنى تمن الحاجة يوصلك</b>
-    <p class="sub">تمن الحاجات حوالي <b>${money(q.item_cost)}</b>، فالعميل هيحوّلك التمن ده فودافون كاش على رقمك، وهيجيلك إشعار لما يحوّل. <b>ماتشتريش غير لما الفلوس توصلك.</b></p>
+    <p class="sub">تمن الحاجات حوالي <b>${money(q.item_cost)}</b>، فالعميل هيحوّلك فودافون كاش على رقمك (نص الحساب أو الحساب كله، براحته)، وهيجيلك إشعار لما يحوّل. <b>ماتشتريش غير لما الفلوس توصلك.</b></p>
     ${depMsg(q)}
     <button class="btn" data-act="confirm-client">وصلني تمن الحاجة ✅</button></div>`;
 }
@@ -1249,10 +1254,10 @@ async function act(a, d) {
       ['cfrom', 'cto', 'cnote', 'cprice'].forEach(k => delete S.f[k]); S.cView = 'home'; await loadClient(); toast('طلبك وصل لأصحاب العربيات'); break;
     }
     case 'dep-sent': {
-      const amt = Math.ceil(+S.cur.item_cost || 0), ref = val('dref');
+      const half = S.f.dhalf !== 'full', tot = depTotal(S.cur), amt = depAmt(S.cur, half), ref = val('dref');
       if (ref.length < 4) return toast('اكتب رقم عملية التحويل من رسالة فودافون كاش');
-      const {error} = await sb.from('updates').insert({request_id: S.cur.id, text: `💵 حوّلتلك ${money(amt)} فودافون كاش · رقم العملية: ${ref.slice(0, 40)}. أكّد إنها وصلتك`});
-      if (error) throw error; delete S.f.dref; await loadClient(); toast('السواق وصله إنك حوّلت'); break;
+      const {error} = await sb.from('updates').insert({request_id: S.cur.id, text: `💵 حوّلتلك ${money(amt)} فودافون كاش (${half ? `نص الحساب، والباقي ${money(tot - amt)} كاش عند الاستلام` : `الحساب كله، ومفيش حاجة تتدفع عند الاستلام`}) · رقم العملية: ${ref.slice(0, 40)}. أكّد إنها وصلتك`});
+      if (error) throw error; delete S.f.dref; delete S.f.dhalf; await loadClient(); toast('السواق وصله إنك حوّلت'); break;
     }
     case 'accept': { const {error} = await sb.rpc('accept_offer', {p_offer: d.id}); if (error) throw error; await loadClient(); toast('تمام، السواق جايلك'); break; }
     case 'cancel': { const {error} = await sb.rpc('cancel_request', {p_req: S.cur.id}); if (error) throw error; await loadClient(); break; }
@@ -1415,6 +1420,7 @@ document.addEventListener('click', async e => {
   if (d.go) { S.cView = d.go; render(); scrollTo(0, 0); return; }
   if (d.mode) { S.f.mode = d.mode; render(); return; }
   if (d.miss) { S.f.miss = d.miss; render(); return; }
+  if (d.dhalf) { S.f.dhalf = d.dhalf; render(); return; }
   if (d.size) { S.f.size = d.size; render(); return; }
   if (d.frag) { S.f.frag = !S.f.frag; render(); return; }
   if (d.when) { S.f.when = d.when; render(); return; }
