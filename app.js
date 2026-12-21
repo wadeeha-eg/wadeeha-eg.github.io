@@ -198,8 +198,11 @@ async function loadAdmin() {
   const rows = [...(S.live || []), ...(S.unpaid || []), ...(S.doneList || []), ...(S.cxList || []), ...(S.noShows || [])];
   await addContacts([...all, ...(S.people || []), ...(S.warned || []), ...rows.flatMap(r => [r.driver, r.client])]);
 }
+// كل 5 دقايق: أي مشوار طرف أكده والتاني ماأكدش من ساعتين يتقفل لوحده
+let staleAt = 0;
 async function loadRole() {
   if (!S.me || !S.me.name) return;
+  if (Date.now() - staleAt > 5 * 60e3) { staleAt = Date.now(); const {error} = await sb.rpc('close_stale'); if (error) console.error(error); }
   if (S.me.role === 'admin') await loadAdmin();
   else if (S.me.role === 'driver') await loadDriver();
   else await loadClient();
@@ -432,7 +435,7 @@ function nudgeWarn(q) {
 }
 // السواق: تم تسليم الأوردر + الحساب + تقييم العميل
 function deliverBox(q) {
-  if (q.delivered_at) return `<p class="tag ok">✅ أكدت ${q.kind === 'car' ? 'إن المشوار خلص' : 'التسليم'}، مستنيين العميل يأكد ${q.kind === 'car' ? 'هو كمان' : 'الاستلام'}</p>`;
+  if (q.delivered_at) return `<p class="tag ok">✅ أكدت ${q.kind === 'car' ? 'إن المشوار خلص' : 'التسليم'}، مستنيين العميل يأكد ${q.kind === 'car' ? 'هو كمان' : 'الاستلام'}. لو ماأكدش خلال ساعتين المشوار هيتقفل لوحده</p>`;
   const p = S.f.dpay || q.pay;
   return `<div class="card push" style="margin:12px 0"><b>✅ ${q.kind === 'car' ? 'المشوار خلص' : 'تم تسليم الأوردر'}</b>
     <label>الحساب (${money(q.price)}) اتدفع إزاي؟</label><div class="seg"><button data-dpay="cash" aria-pressed="${p === 'cash'}">استلمته كاش</button><button data-dpay="vf" aria-pressed="${p === 'vf'}">اتحوّل فودافون كاش</button></div>
@@ -454,7 +457,7 @@ function nudgeBox(r) {
 // العميل: تم استلام الأوردر + دفع إزاي + تقييم السواق
 function receiveBox(r) {
   if (r.status !== 'accepted' || r.stage < 2) return '';
-  if (r.received_at) return `<p class="tag ok">✅ أكدت ${r.kind === 'car' ? 'إن المشوار خلص' : 'الاستلام'}، مستنيين السواق يأكد ${r.kind === 'car' ? 'هو كمان' : 'التسليم'}</p>`;
+  if (r.received_at) return `<p class="tag ok">✅ أكدت ${r.kind === 'car' ? 'إن المشوار خلص' : 'الاستلام'}، مستنيين السواق يأكد ${r.kind === 'car' ? 'هو كمان' : 'التسليم'}. لو ماأكدش خلال ساعتين المشوار هيتقفل لوحده</p>`;
   const p = S.f.cpayx || r.pay;
   return `<div class="card push"><b>${r.kind === 'car' ? '✅ المشوار خلص؟' : '✅ استلمت الأوردر؟'}</b><p class="sub">${r.delivered_at ? 'السواق أكد التسليم، أكّد انت كمان علشان المشوار يتقفل' : 'أكّد هنا أول ما تستلم'}</p>
     <label>دفعت الحساب (${money(r.price)}) إزاي؟</label><div class="seg"><button data-cpayx="cash" aria-pressed="${p === 'cash'}">كاش للسواق</button><button data-cpayx="vf" aria-pressed="${p === 'vf'}">فودافون كاش</button></div>
@@ -649,13 +652,15 @@ function liveTab() {
   <div class="card"><h3>⏳ مستنية سواق (${open.length})</h3><p class="sub">طلبات لسه العميل مختارش سواق ليها</p>
     ${open.length ? open.map(r => aRow(r, `<small style="color:var(--mute)">من ${when(r.created_at)} · ${S.offerCount[r.id] ? S.offerCount[r.id] + ' عرض سعر' : '<span class="tag warn">لسه مفيش عروض</span>'}</small>`)).join('') : '<p class="empty">مفيش</p>'}</div>
   <div class="card"><h3>🛵 شغالة دلوقتي (${run.length})</h3><p class="sub">السواق اتفق مع العميل وفي الطريق</p>
-    ${run.length ? run.map(r => aRow(r, stageTxt(r) + ` <small style="color:var(--mute)">من ${when(r.accepted_at)}</small>`)).join('') : '<p class="empty">مفيش</p>'}</div>
+    ${run.length ? run.map(r => aRow(r, stageTxt(r) + ` <small style="color:var(--mute)">من ${when(r.accepted_at)}</small>` + (minsSince(r.accepted_at) > 180 ? ' <span class="tag bad">⏰ متعلق</span>' : ''))
+      + `<details class="ns" style="margin:-6px 0 12px"><summary>⚙️ اقفل المشوار ده بإيدك</summary><p class="sub">استخدمها لو المشوار خلص فعلاً والطرفين ماأكدوش، أو لو في مشكلة</p>
+        <div class="row"><button class="btn sm" data-act="a-close" data-id="${esc(r.id)}" data-how="cash">خلص، اتدفع كاش</button><button class="btn sm alt" data-act="a-close" data-id="${esc(r.id)}" data-how="vf">خلص، فودافون كاش</button><button class="btn sm bad" data-act="a-close" data-id="${esc(r.id)}" data-how="cancel">الغيه</button></div></details>`).join('') : '<p class="empty">مفيش</p>'}</div>
   <div class="card"><h3>💳 تحويلات فودافون كاش مستنية تأكيد (${S.unpaid.length})</h3>
     ${S.unpaid.length ? S.unpaid.map(r => `<div class="req"><div class="r1"><b>${money(r.price)} من ${esc(r.client?.name)}</b><span>${r.vf_ref ? 'رقم العملية ' + esc(r.vf_ref) : '<span class="tag warn">العميل لسه مكتبش رقم العملية</span>'}</span></div><small style="color:var(--mute)">${esc(r.from_text)} ← ${esc(r.to_text)} · السواق ${esc(r.driver?.name)}</small><div style="margin-top:8px"><button class="btn sm" data-act="confirm" data-id="${esc(r.id)}">وصلني، أكّد الدفع</button></div></div>`).join('') : '<p class="empty">مفيش</p>'}</div>
   <div class="card"><h3>✅ وصلت (آخر ${S.doneList.length})</h3>
-    ${S.doneList.length ? S.doneList.map(r => aRow(r, `<small style="color:var(--mute)">وصلت ${when(r.done_at)} · ${r.pay === 'vf' ? 'فودافون كاش' : 'كاش'}</small>${r.d_pay && r.c_pay && r.d_pay !== r.c_pay ? ` <span class="tag bad">⚠️ السواق قال ${r.d_pay === 'vf' ? 'فودافون' : 'كاش'} والعميل قال ${r.c_pay === 'vf' ? 'فودافون' : 'كاش'}</span>` : ''}`)).join('') : '<p class="empty">لسه مفيش</p>'}</div>
+    ${S.doneList.length ? S.doneList.map(r => aRow(r, `<small style="color:var(--mute)">وصلت ${when(r.done_at)} · ${r.pay === 'vf' ? 'فودافون كاش' : 'كاش'}</small>${r.closed_by === 'auto' ? ' <span class="tag warn">اتقفل لوحده</span>' : r.closed_by === 'admin' ? ' <span class="tag warn">انت قفلته</span>' : ''}${r.d_pay && r.c_pay && r.d_pay !== r.c_pay ? ` <span class="tag bad">⚠️ السواق قال ${r.d_pay === 'vf' ? 'فودافون' : 'كاش'} والعميل قال ${r.c_pay === 'vf' ? 'فودافون' : 'كاش'}</span>` : ''}`)).join('') : '<p class="empty">لسه مفيش</p>'}</div>
   <div class="card"><h3>❌ اتلغت</h3>
-    ${S.cxList.length ? S.cxList.map(r => aRow(r, r.no_show ? `<span class="tag bad">العميل مردّش</span> <small>${esc(r.no_show_note || '')}</small>` : '<small style="color:var(--mute)">العميل لغاها قبل ما يختار سواق</small>')).join('') : '<p class="empty">مفيش</p>'}</div>`;
+    ${S.cxList.length ? S.cxList.map(r => aRow(r, r.no_show ? `<span class="tag bad">العميل مردّش</span> <small>${esc(r.no_show_note || '')}</small>` : r.closed_by === 'admin' ? '<span class="tag warn">انت لغيته</span>' : '<small style="color:var(--mute)">العميل لغاها قبل ما يختار سواق</small>')).join('') : '<p class="empty">مفيش</p>'}</div>`;
 }
 function pinfo(id) {
   const x = (S.personMap || {})[id]; if (!x) return '';
@@ -866,6 +871,12 @@ async function act(a, d) {
       delete S.f.stars; delete S.f.rcmt; S.toRate = null; await loadMe(); await loadRole(); toast('شكراً على تقييمك'); break;
     }
     case 'rate-later': S.rateSkip = S.rateSkip || {}; S.rateSkip[d.id] = true; S.toRate = null; delete S.f.stars; break;
+    case 'a-close': {
+      const msg = d.how === 'cancel' ? 'متأكد إنك عاوز تلغي المشوار ده؟' : `متأكد إن المشوار خلص واتدفع ${d.how === 'vf' ? 'فودافون كاش' : 'كاش'}؟`;
+      if (!confirm(msg)) return;
+      const {error} = await sb.rpc('admin_close', {p_req: d.id, p_how: d.how});
+      if (error) throw error; await loadAdmin(); toast(d.how === 'cancel' ? 'المشوار اتلغى' : 'المشوار اتقفل'); break;
+    }
     case 'arrived': {
       const {error} = await sb.rpc('driver_arrived', {p_req: S.cur.id});
       if (error) throw error; await loadDriver(); toast('العميل وصله إنك تحت البيت'); break;
