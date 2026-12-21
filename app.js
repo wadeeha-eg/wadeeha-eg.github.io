@@ -20,8 +20,11 @@ function fees(r) {
   if (r.id) return {c: 0, d: +(r.kind === 'car' ? S.settings.car_pct : S.settings.moto_pct) || 0};
   return setPcts(r.kind);
 }
-const cTot = (p, r) => r2((+p || 0) * (1 + fees(r).c / 100));
-const dNet = (p, r) => r2((+p || 0) * (1 - fees(r).d / 100));
+// التقريب لنص جنيه علشان الكاش: العميل لفوق، والسواق لأقرب نص جنيه (المشاوير القديمة زي ما هي)
+const newFees = r => !!r && (r.c_pct != null || !r.id);
+const up5 = n => Math.ceil(r2(n) * 2) / 2, near5 = n => Math.round(r2(n) * 2) / 2;
+const cTot = (p, r) => { const v = r2((+p || 0) * (1 + fees(r).c / 100)); return newFees(r) && fees(r).c ? up5(v) : v; };
+const dNet = (p, r) => { const v = r2((+p || 0) * (1 - fees(r).d / 100)); return newFees(r) && fees(r).d ? Math.min(+p || 0, near5(v)) : v; };
 const pctTxt = n => r2(n).toLocaleString('en-US') + '%';
 const dayRange = d => { const [y, m, dd] = d.split('-').map(Number); return [new Date(y, m - 1, dd).toISOString(), new Date(y, m - 1, dd + 1).toISOString()]; };
 const intl = p => { const d = String(p || '').replace(/\D/g, ''); return d.startsWith('0') ? '2' + d : d; };
@@ -571,7 +574,7 @@ function priceField(id, kind, label) {
   return `<label for="${id}">${label}</label><div class="pf"><input id="${id}" type="number" inputmode="decimal" min="1" step="0.5" value="${fv(id)}" placeholder="مثلاً 15" data-kind="${kind}"><div class="pay-out" id="${id}-out">${payOut(v, f)}</div></div>
   <p class="hint" style="text-align:start">${f.c ? `وديها بتضيف ${pctTxt(f.c)} على السعر ده. ` : ''}السواقين يقدروا يوافقوا على سعرك أو يبعتولك سعر تاني</p>`;
 }
-const payOut = (v, f) => v > 0 ? `المفروض تدفع<b>${money(r2(v * (1 + f.c / 100)))}</b>` : `المفروض تدفع<b>—</b>`;
+const payOut = (v, f) => v > 0 ? `المفروض تدفع<b>${money(cTot(v, {c_pct: f.c, d_pct: f.d}))}</b>` : `المفروض تدفع<b>—</b>`;
 function carForm() {
   return `<button class="back" data-go="home">→ رجوع</button><div class="card"><h2>حجز عربية</h2><p class="sub">اكتب تفاصيل الحجز، وأصحاب العربيات هيبعتولك أسعارهم</p>
   <label for="occ">نوع الحجز</label><select id="occ">${['زفة فرح', 'مشوار خاص', 'سفر لمحافظة تانية', 'توصيل مناسبة'].map(o => `<option ${S.f.occ === o ? 'selected' : ''}>${o}</option>`).join('')}</select>
@@ -898,7 +901,7 @@ async function backup(kind) {
       role: {admin: 'أدمن', driver: 'سواق', client: 'عميل'}[p.role] || p.role, gender: {male: 'ذكر', female: 'أنثى'}[(per[p.id] || {}).gender], marital: MARITAL[(per[p.id] || {}).marital] || (per[p.id] || {}).marital, job: JOB[(per[p.id] || {}).job] || (per[p.id] || {}).job}));
     const trips = D.requests.map(r => ({created_at: r.created_at, status: {open: 'مستني سواق', accepted: 'شغال', done: 'خلص', cancelled: 'اتلغى'}[r.status] || r.status,
       kind: r.kind === 'car' ? 'عربية' : 'موتوسيكل', what: r.what || r.occasion, from_text: r.from_text, to_text: r.to_text, client: nm(r.client_id), driver: nm(r.driver_id),
-      client_price: r.client_price, price: r.price, c_total: r.price ? cTot(r.price, r) : '', d_net: r.price ? dNet(r.price, r) : '', c_pct: r.c_pct, d_pct: r.d_pct, pay: r.pay === 'vf' ? 'فودافون كاش' : r.pay ? 'كاش' : '', paid: r.paid, fee_pct: r.fee_pct, fee: r.status === 'done' && r.price && r.fee_pct ? Math.round(r.price * r.fee_pct) / 100 : '',
+      client_price: r.client_price, price: r.price, c_total: r.price ? cTot(r.price, r) : '', d_net: r.price ? dNet(r.price, r) : '', c_pct: r.c_pct, d_pct: r.d_pct, pay: r.pay === 'vf' ? 'فودافون كاش' : r.pay ? 'كاش' : '', paid: r.paid, fee_pct: r.fee_pct, fee: r.status === 'done' && r.price ? r2(cTot(r.price, r) - dNet(r.price, r)) : '',
       accepted_at: r.accepted_at, done_at: r.done_at, vf_ref: r.vf_ref, no_show: r.no_show, closed_by: {auto: 'لوحده', admin: 'الأدمن'}[r.closed_by] || '', id: r.id}));
     blob = xlsxBlob([
       {name: 'المشاوير', rows: toRows(trips)},
@@ -949,11 +952,11 @@ function admin() {
   if (S.aTab === 'drivers') body = `<div class="card">${S.drivers.length ? S.drivers.map(d => `<div class="req"><div class="r1"><b>${esc(d.name)} <span class="tag ${d.driver_status === 'approved' ? 'ok' : 'bad'}">${d.driver_status === 'approved' ? 'شغال' : 'موقوف'}</span> ${d.online ? '<span class="tag ok">متاح دلوقتي</span>' : ''}</b>
     <button class="btn sm ${d.driver_status === 'approved' ? 'bad' : ''}" data-act="${d.driver_status === 'approved' ? 'reject' : 'approve'}" data-id="${esc(d.id)}">${d.driver_status === 'approved' ? 'إيقاف' : 'تشغيل'}</button></div>
     <small style="color:var(--mute)">${d.vehicle_type === 'car' ? 'عربية' : 'موتوسيكل'} · ${esc(d.vehicle_desc)} · <a href="tel:${esc(d.phone)}" dir="ltr">${esc(d.phone)}</a></small></div>`).join('') : '<p class="empty">لسه مفيش سواقين</p>'}</div>`;
-  if (S.aTab === 'settings') { const ex = r2(100 * (1 + (+fv('pcm', S.settings.c_moto_pct) || 0) / 100)), ed = r2(100 * (1 - (+fv('pdm', S.settings.d_moto_pct) || 0) / 100));
+  if (S.aTab === 'settings') { const exr = {c_pct: +fv('pcm', S.settings.c_moto_pct) || 0, d_pct: +fv('pdm', S.settings.d_moto_pct) || 0}, ex = cTot(15, exr), ed = dNet(15, exr);
   body = `<div class="card"><h3>نسبة الموقع</h3><p class="sub">وديها بتاخد نسبة من الطرفين: بتزوّد نسبة على العميل، وبتخصم نسبة من السواق. النسبة بتتثبت على الطلب وقت ما يتعمل</p>
     <div class="row"><div><label for="pcm">🛵 على العميل %</label><input id="pcm" type="number" step="0.5" min="0" max="50" value="${fv('pcm', S.settings.c_moto_pct)}"></div><div><label for="pdm">🛵 من السواق %</label><input id="pdm" type="number" step="0.5" min="0" max="50" value="${fv('pdm', S.settings.d_moto_pct)}"></div></div>
     <div class="row"><div><label for="pcc">🚗 على العميل %</label><input id="pcc" type="number" step="0.5" min="0" max="50" value="${fv('pcc', S.settings.c_car_pct)}"></div><div><label for="pdc">🚗 من السواق %</label><input id="pdc" type="number" step="0.5" min="0" max="50" value="${fv('pdc', S.settings.d_car_pct)}"></div></div>
-    <p class="hint" style="text-align:start">مثال موتوسيكل: مشوار بـ 100 ج ← العميل يدفع ${money(ex)}، والسواق ياخد ${money(ed)}، ووديها تاخد ${money(ex - ed)}</p>
+    <p class="hint" style="text-align:start">مثال موتوسيكل: مشوار بـ 15 ج ← العميل يدفع ${money(ex)}، والسواق ياخد ${money(ed)}، ووديها تاخد ${money(ex - ed)}. المبالغ بتتقرّب لنص جنيه علشان الكاش: اللي العميل بيدفعه بيتقرّب لفوق، واللي السواق بياخده بيتقرّب لأقرب نص جنيه</p>
     <label for="pvf">رقم فودافون كاش اللي العملاء بيحوّلوا عليه</label><input id="pvf" dir="ltr" value="${fv('pvf', S.settings.vf_number)}">
     <label for="plim">«هاتلي حاجة» للعميل الجديد: أقصى تمن من غير ما يدفعه مقدم (جنيه)</label><input id="plim" type="number" min="0" value="${fv('plim', S.settings.new_client_limit ?? 150)}">
     <p class="hint" style="text-align:start">العميل بيعتبر جديد لحد ما يخلّص 3 مشاوير</p>
