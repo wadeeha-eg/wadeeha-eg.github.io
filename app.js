@@ -395,7 +395,7 @@ function onboard() {
   return `${S.cView === 'join' ? '<button class="back" data-go="home">→ رجوع</button>' : ''}<div class="card">
   <h2>${S.cView === 'join' ? 'اشتغل معانا كسواق' : 'كمّل بياناتك'}</h2><p class="sub">${S.cView === 'join' ? 'ابعت بياناتك وصورك، والأدمن هيراجعها' : 'مرة واحدة بس. بياناتك الشخصية محدش بيشوفها غير إدارة وديها، والسواق أو العميل بيشوف اسمك ورقمك بس'}</p>
   ${confirmBox}
-  <label for="name">الاسم بالكامل</label><input id="name" autocomplete="name" value="${fv('name', S.me.name || '')}">
+  <label for="name">الاسم ثلاثي على الأقل</label><input id="name" autocomplete="name" placeholder="مثلاً: محمد أحمد علي" value="${fv('name', S.me.name || '')}">
   <label for="phone">رقم الموبايل</label><input id="phone" type="tel" dir="ltr" autocomplete="tel" value="${fv('phone', S.me.phone || '')}" placeholder="01xxxxxxxxx">
   <label for="bdate">تاريخ الميلاد</label><input id="bdate" type="date" min="1930-01-01" max="${dstr(new Date())}" value="${fv('bdate', P.birth_date || '')}">${ageTxt(S.f.bdate || P.birth_date)}
   <label>النوع</label><div class="seg"><button data-gender="male" aria-pressed="${g === 'male'}">ذكر</button><button data-gender="female" aria-pressed="${g === 'female'}">أنثى</button></div>
@@ -553,8 +553,7 @@ function clientHome() {
     return `<h2>عاوز إيه النهارده؟</h2><p class="sub">اختار الخدمة، وطلبك هيوصل لكل السواقين المتاحين</p>
     <div class="big"><button class="pick" data-go="moto">${ICON.moto}<b>موتوسيكل</b><span>هاتلي حاجة أو وصّل حاجة</span></button>
     <button class="pick" data-go="car">${ICON.car}<b>عربية</b><span>زفة فرح أو مشوار خاص</span></button></div>
-    ${S.history.length ? `<h3 style="margin-top:22px">طلباتك اللي فاتت</h3>${S.history.map(t => `<div class="req"><div class="r1"><b>${esc(t.what || t.occasion || '')}</b><span class="price" style="font-size:18px">${money(cTot(t.price, t))}</span></div><small style="color:var(--mute)">${esc(t.from_text)} ← ${esc(t.to_text)} · ${esc(t.driver?.name || '')} · ${new Date(t.done_at).toLocaleDateString('ar-EG')}</small></div>`).join('')}` : ''}
-    <div class="card center" style="margin-top:22px"><h3>عندك موتوسيكل أو عربية؟</h3><p class="sub">اشتغل معانا واكسب من كل مشوار</p><button class="btn alt" data-go="join">سجّل كسواق</button></div>`;
+    ${S.history.length ? `<h3 style="margin-top:22px">طلباتك اللي فاتت</h3>${S.history.map(t => `<div class="req"><div class="r1"><b>${esc(t.what || t.occasion || '')}</b><span class="price" style="font-size:18px">${money(cTot(t.price, t))}</span></div><small style="color:var(--mute)">${esc(t.from_text)} ← ${esc(t.to_text)} · ${esc(t.driver?.name || '')} · ${new Date(t.done_at).toLocaleDateString('ar-EG')}</small></div>`).join('')}` : ''}`;
 }
 function clientTrip(r) {
   if (r.status === 'open') return `<div class="card center"><h2>بندوّر على ${r.kind === 'car' ? 'عربية' : 'سواق'}…</h2>
@@ -1104,7 +1103,8 @@ async function act(a, d) {
     case 'save-profile': {
       const join = S.cView === 'join' || S.f.join === 'driver';
       const name = val('name') || me.name || '', phone = (val('phone') || me.phone || '').replace(/\s/g, '');
-      if (name.length < 3) return toast('اكتب اسمك بالكامل');
+      const nParts = name.trim().split(/\s+/);
+      if (nParts.length < 3 || nParts.some(x => x.length < 2)) return toast('اكتب اسمك ثلاثي على الأقل (اسمك واسم والدك واسم جدك)');
       if (!/^01\d{9}$/.test(phone)) return toast('اكتب رقم موبايل صحيح من 11 رقم');
       const upd = {name, phone};
       const P = S.person || {};
