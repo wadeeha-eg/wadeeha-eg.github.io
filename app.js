@@ -198,11 +198,36 @@ async function loadAdmin() {
   const rows = [...(S.live || []), ...(S.unpaid || []), ...(S.doneList || []), ...(S.cxList || []), ...(S.noShows || [])];
   await addContacts([...all, ...(S.people || []), ...(S.warned || []), ...rows.flatMap(r => [r.driver, r.client])]);
 }
+// الأدمن: مرة في اليوم يمسح صور المشاوير اللي عدّى عليها 7 أيام وورق السواقين المرفوضين من 30 يوم
+async function cleanPhotos() {
+  const K = 'wadeeha-photos-clean';
+  if (Date.now() - (+localStorage.getItem(K) || 0) < 864e5) return;
+  try {
+    const {data, error} = await sb.rpc('old_photos'); if (error) throw error;
+    const done = [];
+    for (const bucket of ['trip', 'docs']) {
+      const paths = (data || []).filter(x => x.bucket === bucket).map(x => x.path);
+      for (let i = 0; i < paths.length; i += 100) {
+        const part = paths.slice(i, i + 100);
+        const r = await sb.storage.from(bucket).remove(part);
+        if (r.error) throw r.error;
+        done.push(...part); // لو الملف كان ممسوح أصلاً، برضه نشيل الرابط بتاعه
+      }
+    }
+    if (done.length) { const r = await sb.rpc('photos_removed', {p_paths: done}); if (r.error) throw r.error; }
+    localStorage.setItem(K, String(Date.now()));
+  } catch (e) { console.error('cleanPhotos', e); }
+}
 // كل 5 دقايق: أي مشوار طرف أكده والتاني ماأكدش من ساعتين يتقفل لوحده
 let staleAt = 0;
 async function loadRole() {
   if (!S.me || !S.me.name) return;
-  if (Date.now() - staleAt > 5 * 60e3) { staleAt = Date.now(); const {error} = await sb.rpc('close_stale'); if (error) console.error(error); }
+  if (Date.now() - staleAt > 5 * 60e3) {
+    staleAt = Date.now();
+    const {error} = await sb.rpc('close_stale'); if (error) console.error(error);
+    sb.rpc('cleanup_old').then(({error: e}) => e && console.error(e)); // تنظيف البيانات القديمة (قاعدة البيانات بتعمله مرة كل ساعة بالكتير)
+    if (S.me.role === 'admin') cleanPhotos();
+  }
   if (S.me.role === 'admin') await loadAdmin();
   else if (S.me.role === 'driver') await loadDriver();
   else await loadClient();
