@@ -155,6 +155,7 @@ async function loadAdmin() {
     S.live = l.data || []; S.unpaid = u.data || []; S.doneList = dn.data || []; S.cxList = cx.data || [];
     S.offerCount = {}; (of.data || []).forEach(o => S.offerCount[o.request_id] = (S.offerCount[o.request_id] || 0) + 1);
   }
+  if (S.aTab === 'settings') { const bw = await sb.from('bad_words').select('word').order('added_at'); S.badWords = bw.data || []; }
   if (S.aTab === 'people') {
     const [pp, pe, ra] = await Promise.all([
       sb.from('profiles').select('*').neq('role', 'admin').not('name', 'is', null).order('created_at', {ascending: false}).limit(500),
@@ -620,7 +621,10 @@ function admin() {
     <label for="pvf">رقم فودافون كاش اللي العملاء بيحوّلوا عليه</label><input id="pvf" dir="ltr" value="${fv('pvf', S.settings.vf_number)}">
     <label for="plim">«هاتلي حاجة» للعميل الجديد: أقصى تمن من غير ما يدفعه مقدم (جنيه)</label><input id="plim" type="number" min="0" value="${fv('plim', S.settings.new_client_limit ?? 150)}">
     <p class="hint" style="text-align:start">العميل بيعتبر جديد لحد ما يخلّص 3 مشاوير</p>
-    <button class="btn" data-act="save-set">حفظ</button></div>`;
+    <button class="btn" data-act="save-set">حفظ</button></div>
+  <div class="card"><h3>🚫 الكلام الممنوع</h3><p class="sub">أي حد يكتب كلمة من دول في أي خانة (اسم، عنوان، طلب، رسالة، تقييم) الموقع بيرفضها. البرنامج بيمسك كمان الكلمة لو اتكتبت بحروف مكررة أو بنقط بين الحروف</p>
+    <div class="row"><input id="bword" value="${fv('bword')}" placeholder="اكتب كلمة أو جملة قصيرة"><button class="btn sm" data-act="add-word" style="flex:0 0 auto">إضافة</button></div>
+    <details class="ns"><summary style="color:var(--mute)">اعرض الكلمات (${(S.badWords || []).length})</summary><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">${(S.badWords || []).map(w => `<span class="tag">${esc(w.word)} <button class="back" data-act="del-word" data-id="${esc(w.word)}" aria-label="شيل ${esc(w.word)}" style="padding:0 4px;min-height:0">✕</button></span>`).join('')}</div></details></div>`;
   return `<div class="seg" style="margin-bottom:14px">${tabs.map(([k, l]) => `<button data-tab="${k}" aria-pressed="${S.aTab === k}">${l}</button>`).join('')}</div>${body}`;
 }
 
@@ -802,6 +806,17 @@ async function act(a, d) {
       const {error} = await sb.from('settlements').upsert({driver_id: d.id, day: S.day, trips: c.n, total: c.total, cash: c.cash, vf: c.vf, fee: c.fee, net: c.net}, {onConflict: 'driver_id,day'});
       if (error) throw error; await loadAdmin(); toast('حساب اليوم اتقفل، وهيظهر للسواق'); break;
     }
+    case 'add-word': {
+      const w = val('bword').trim();
+      if (w.length < 2) return toast('اكتب الكلمة');
+      const {error} = await sb.from('bad_words').insert({word: w});
+      if (error && error.code !== '23505') throw error;
+      delete S.f.bword; await loadAdmin(); toast('اتضافت'); break;
+    }
+    case 'del-word': {
+      const {error} = await sb.from('bad_words').delete().eq('word', d.id);
+      if (error) throw error; await loadAdmin(); toast('اتشالت'); break;
+    }
     case 'save-set': {
       const {error} = await sb.from('settings').update({moto_pct: +val('pmoto') || 0, car_pct: +val('pcar') || 0, vf_number: val('pvf') || S.settings.vf_number, new_client_limit: Math.max(0, +val('plim') || 0)}).eq('id', 1);
       if (error) throw error; ['pmoto', 'pcar', 'pvf', 'plim'].forEach(k => delete S.f[k]); await loadMe(); toast('اتحفظ'); break;
@@ -825,7 +840,7 @@ document.addEventListener('click', async e => {
   if (!d.act || b.disabled) return;
   b.disabled = true;
   try { await act(d.act, d); }
-  catch (err) { console.error(err); toast('حصلت مشكلة: ' + (err.message || err)); render(); }
+  catch (err) { console.error(err); const m = err.message || String(err); toast(/مسموح بيه في وديها/.test(m) ? '🚫 ' + m : 'حصلت مشكلة: ' + m); render(); }
   finally { b.disabled = false; }
 });
 
