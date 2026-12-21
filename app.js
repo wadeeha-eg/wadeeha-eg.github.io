@@ -614,7 +614,8 @@ function depBox(r, d) {
     <div class="vf">رقم فودافون كاش بتاع السواق:<div class="num" dir="ltr">${esc(d.phone || '')}</div><button class="btn sm alt" data-act="copy" data-t="${esc(d.phone || '')}">انسخ الرقم</button></div>
     ${sent ? `<p class="tag ok">✅ بلّغت السواق إنك حوّلت، مستنيه يأكد إن الفلوس وصلته</p>` : `${ph ? `<a class="btn" href="tel:*9*7*${ph}*${amt}%23">📲 حوّل ${money(amt)} للسواق دلوقتي</a>
     <p class="hint">الزرار بيفتح كود فودافون كاش جاهز بالرقم والمبلغ، وانت بتكتب الرقم السري بتاعك بس. لو مفتحش، حوّل يدوي من محفظتك على الرقم اللي فوق</p>` : ''}
-    <label for="dref">بعد ما تحوّل، اكتب رقم العملية (اختياري)</label><input id="dref" dir="ltr" maxlength="40" value="${fv('dref')}" placeholder="رقم العملية من رسالة فودافون">
+    <label for="dref">🧾 رقم عملية التحويل</label><input id="dref" dir="ltr" maxlength="40" inputmode="numeric" value="${fv('dref')}" placeholder="من رسالة فودافون كاش اللي جاتلك">
+    <p class="hint" style="text-align:start">بعد ما تحوّل هتجيلك رسالة من فودافون فيها رقم العملية، اكتبه هنا علشان السواق يتأكد</p>
     <button class="btn alt" data-act="dep-sent">✅ حوّلت الفلوس، بلّغ السواق</button>`}</div>`;
 }function motoForm() {
   const m = S.f.mode || 'bring';
@@ -700,9 +701,16 @@ function trust(r) {
   return (r.c_done > 0 ? `<span class="tag ok">✅ ${r.c_done} ${r.c_done === 1 ? 'مشوار خلص' : 'مشاوير خلصت'}</span>` : '<span class="tag">🆕 عميل جديد</span>') + ' ' + t;
 }
 // العميل الجديد بيحوّل تمن الحاجة للسواق مقدم، والسواق مايشتريش غير لما الفلوس توصله
-function confirmBox(q) {
+// آخر رسالة «حوّلتلك» من العميل، علشان السواق يشوف رقم العملية ويقارنه برسالة فودافون
+function depMsg(q) {
+  const u = S.updates.slice().reverse().find(x => x.author_id === q.client_id && /^💵 حوّلتلك/.test(x.text || ''));
+  if (!u) return '<p class="tag warn">العميل لسه ما بلّغش إنه حوّل</p>';
+  const ref = (u.text.match(/رقم العملية: ([^.]+)/) || [])[1] || '';
+  return `<div class="vf">العميل بيقول إنه حوّل (${hm(u.created_at)})${ref ? `<br>🧾 رقم العملية:<div class="num" dir="ltr">${esc(ref)}</div>` : ''}<small>قارنه بالرسالة اللي جاتلك من فودافون قبل ما تأكد</small></div>`;
+}function confirmBox(q) {
   return `<div class="card push" style="margin:12px 0"><b>💵 استنى تمن الحاجة يوصلك</b>
     <p class="sub">تمن الحاجات حوالي <b>${money(q.item_cost)}</b>، فالعميل هيحوّلك التمن ده فودافون كاش على رقمك، وهيجيلك إشعار لما يحوّل. <b>ماتشتريش غير لما الفلوس توصلك.</b></p>
+    ${depMsg(q)}
     <button class="btn" data-act="confirm-client">وصلني تمن الحاجة ✅</button></div>`;
 }
 function noShowBox() {
@@ -1242,7 +1250,8 @@ async function act(a, d) {
     }
     case 'dep-sent': {
       const amt = Math.ceil(+S.cur.item_cost || 0), ref = val('dref');
-      const {error} = await sb.from('updates').insert({request_id: S.cur.id, text: `💵 حوّلتلك ${money(amt)} فودافون كاش${ref ? ' · رقم العملية: ' + ref : ''}. أكّد إنها وصلتك`});
+      if (ref.length < 4) return toast('اكتب رقم عملية التحويل من رسالة فودافون كاش');
+      const {error} = await sb.from('updates').insert({request_id: S.cur.id, text: `💵 حوّلتلك ${money(amt)} فودافون كاش · رقم العملية: ${ref.slice(0, 40)}. أكّد إنها وصلتك`});
       if (error) throw error; delete S.f.dref; await loadClient(); toast('السواق وصله إنك حوّلت'); break;
     }
     case 'accept': { const {error} = await sb.rpc('accept_offer', {p_offer: d.id}); if (error) throw error; await loadClient(); toast('تمام، السواق جايلك'); break; }
