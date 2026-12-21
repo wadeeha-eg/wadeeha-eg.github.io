@@ -210,3 +210,11 @@ th{color:var(--mute);font-weight:500;font-size:14px}
 /* تحويلات الحساب */
 .bad-card{border-color:var(--bad);background:color-mix(in srgb,var(--bad) 10%,var(--card))}
 .pay-msg{margin:8px 0 4px;line-height:1.7}.pay-msg b{color:var(--main)}.pay-msg small{color:var(--mute)}
+/* اختيار عميل ولا سواق */
+.picks{display:grid;gap:10px;margin-top:12px}
+.pick3{display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto auto;column-gap:14px;align-items:center;text-align:start;border:2px solid var(--line);background:var(--card);color:inherit;font:inherit;border-radius:16px;padding:14px 16px;cursor:pointer;min-height:72px}
+.pick3 .pi{grid-row:span 2;font-size:34px;line-height:1}.pick3 b{font-size:18px}.pick3 small{color:var(--mute)}
+.pick3:hover,.pick3[aria-pressed=true]{border-color:var(--main);background:var(--soft)}
+.picks.sm{grid-template-columns:repeat(auto-fit,minmax(88px,1fr))}.picks.sm .pick3{grid-template-columns:1fr;grid-template-rows:auto auto;text-align:center;justify-items:center;padding:10px 6px;min-height:0;row-gap:4px}.picks.sm .pi{grid-row:auto;font-size:28px}.picks.sm b{font-size:15px}
+.pickbox{background:var(--soft);border-radius:16px;padding:12px;margin:12px 0 4px}
+.pickchip{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--soft);border-radius:14px;padding:8px 14px;margin-bottom:12px}.pickchip .back{margin:0}

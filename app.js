@@ -293,6 +293,7 @@ function render() {
 function view() {
   if (!S.me) return login();
   if (!S.me.name || S.cView === 'join' || (S.me.role !== 'admin' && !S.person)) return onboard();
+  if (getPick()) try { localStorage.removeItem(PICK); } catch (x) {}
   if (S.me.role === 'admin') return admin();
   if (S.me.role === 'driver') return pushCard() + (S.me.driver_status === 'approved' ? driver() : driverWait());
   return pushCard() + client();
@@ -346,11 +347,23 @@ async function quickIn(s) {
   if (error || !data.session) { console.error(error); S.f.email = s.email; toast('محتاجين كود جديد المرة دي، دوس «ابعتلي كود الدخول»'); return false; }
   await start(); return true;
 }
+// أول خطوة: داخل عميل ولا سواق (وسواق موتوسيكل ولا عربية)، وبيتحفظ على الجهاز لحد ما يخلّص التسجيل
+const PICK = 'wadeeha-pick';
+const PICKS = {client: ['👤', 'عميل', 'عاوز أطلب مشاوير'], moto: ['🛵', 'سواق موتوسيكل', 'هشتغل بالموتوسيكل بتاعي'], car: ['🚗', 'سواق عربية', 'هشتغل بالعربية بتاعتي']};
+const getPick = () => { try { const p = localStorage.getItem(PICK); return PICKS[p] ? p : null; } catch (e) { return null; } };
+function pickScreen() {
+  return `<div class="card center"><h2>أهلاً بيك في وديها 👋</h2><p class="sub">انت داخل وديها كـ؟</p>
+    <div class="picks">${Object.entries(PICKS).map(([k, [i, t, s]]) => `<button class="pick3" data-pick="${k}"><span class="pi" aria-hidden="true">${i}</span><b>${t}</b><small>${s}</small></button>`).join('')}</div>
+    <button class="back" data-act="have-acc" style="margin-top:14px">عندي حساب قبل كده، دخّلني على طول</button></div>`;
+}
 function login() {
   const sv = S.auth === 'email' ? getSaved() : null;
+  if (S.auth === 'email' && !sv && !S.picked) return pickScreen();
+  const pk = getPick();
+  const chip = pk && S.auth === 'email' ? `<div class="pickchip"><span>داخل كـ <b>${PICKS[pk][0]} ${PICKS[pk][1]}</b></span><button class="back" data-act="repick">غيّر</button></div>` : '';
   const quick = sv ? `<div class="card push center"><b>أهلاً تاني${sv.name ? ' يا ' + esc(sv.name.split(' ')[0]) : ''} 👋</b><p class="sub" dir="ltr">${esc(sv.email)}</p>
     <button class="btn" data-act="quick-in">ادخل على طول</button><button class="back" data-act="forget" style="margin-top:8px">مش انت؟ ادخل بحساب تاني</button></div>` : '';
-  if (S.auth === 'email') return quick + `<div class="card"><h2>أهلاً بيك في وديها</h2><p class="sub">اكتب إيميلك وهنبعتلك كود تدخل بيه، من غير باسورد. أول مرة بس، وبعد كده هتفضل داخل على طول</p>
+  if (S.auth === 'email') return quick + chip + `<div class="card"><h2>${pk ? 'سجّل دخولك' : 'أهلاً بيك في وديها'}</h2><p class="sub">اكتب إيميلك وهنبعتلك كود تدخل بيه، من غير باسورد. أول مرة بس، وبعد كده هتفضل داخل على طول</p>
     <label for="email">الإيميل</label><input id="email" type="email" dir="ltr" autocomplete="email" value="${fv('email')}" placeholder="name@gmail.com">
     <button class="btn" data-act="send-code">ابعتلي كود الدخول</button>
     ${CFG.google ? `<div class="or"><span>أو</span></div><button class="btn google" data-act="google"><svg viewBox="0 0 48 48" width="22" height="22" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg> ادخل بحساب جوجل</button><p class="hint">لو جوجل طلب باسورد ومش فاكره، ارجع واستخدم كود الإيميل، هيوصلك على Gmail</p>` : ''}</div>`;
@@ -371,12 +384,17 @@ const stars = (p, n) => n > 0 ? `★ ${esc(p)} <small style="color:var(--mute)">
 
 // ---------- أول مرة: البيانات والتسجيل كسواق ----------
 function onboard() {
+  if (S.f.join == null) { const p = getPick(); if (p) { S.f.join = p === 'client' ? 'client' : 'driver'; S.f.rtype = p === 'car' ? 'car' : 'moto'; } }
   const join = S.cView === 'join' || S.f.join === 'driver';
+  const cur = join ? (S.f.rtype === 'car' ? 'car' : 'moto') : 'client';
+  const opts = S.cView === 'join' ? ['moto', 'car'] : !S.me.name ? ['client', 'moto', 'car'] : [];
+  const confirmBox = opts.length ? `<div class="pickbox"><b>✔️ اتأكد: انت داخل وديها كـ</b><div class="picks sm">${opts.map(k => `<button class="pick3" data-pick="${k}" aria-pressed="${cur === k}"><span class="pi" aria-hidden="true">${PICKS[k][0]}</span><b>${PICKS[k][1]}</b></button>`).join('')}</div></div>` : '';
   const first = !S.me.name || !S.person;
   const veh = S.f.rtype === 'car' ? 'العربية' : 'الموتوسيكل';
   const P = S.person || {}, g = S.f.gender || P.gender || '', job = S.f.job || P.job || '';
   return `${S.cView === 'join' ? '<button class="back" data-go="home">→ رجوع</button>' : ''}<div class="card">
   <h2>${S.cView === 'join' ? 'اشتغل معانا كسواق' : 'كمّل بياناتك'}</h2><p class="sub">${S.cView === 'join' ? 'ابعت بياناتك وصورك، والأدمن هيراجعها' : 'مرة واحدة بس. بياناتك الشخصية محدش بيشوفها غير إدارة وديها، والسواق أو العميل بيشوف اسمك ورقمك بس'}</p>
+  ${confirmBox}
   <label for="name">الاسم بالكامل</label><input id="name" autocomplete="name" value="${fv('name', S.me.name || '')}">
   <label for="phone">رقم الموبايل</label><input id="phone" type="tel" dir="ltr" autocomplete="tel" value="${fv('phone', S.me.phone || '')}" placeholder="01xxxxxxxxx">
   <label for="bdate">تاريخ الميلاد</label><input id="bdate" type="date" min="1930-01-01" max="${dstr(new Date())}" value="${fv('bdate', P.birth_date || '')}">${ageTxt(S.f.bdate || P.birth_date)}
@@ -385,8 +403,7 @@ function onboard() {
   <label for="marital">الحالة الاجتماعية</label><select id="marital"><option value="">اختار</option>${Object.entries(MARITAL).map(([k, l]) => `<option value="${k}" ${(S.f.marital || P.marital) === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
   <label>بتعمل إيه؟</label><div class="seg wrap">${Object.entries(JOB).map(([k, l]) => `<button data-job="${k}" aria-pressed="${job === k}">${l}</button>`).join('')}</div>
   ${job === 'working' ? `<label for="jobt">شغلتك إيه؟ (اختياري)</label><input id="jobt" value="${fv('jobt', P.job_title || '')}" placeholder="مثلاً: مدرس، نجار، موظف">` : ''}
-  ${!S.me.name && S.cView !== 'join' ? `<label>هتستخدم وديها إزاي؟</label><div class="seg"><button data-join="client" aria-pressed="${!join}">عاوز أطلب</button><button data-join="driver" aria-pressed="${join}">عاوز أشتغل سواق</button></div>` : ''}
-  ${join ? `<label for="rtype">هتشتغل بإيه؟</label><select id="rtype"><option value="moto">موتوسيكل</option><option value="car" ${S.f.rtype === 'car' ? 'selected' : ''}>عربية</option></select>
+  ${join ? `<h3 style="margin-top:20px">${PICKS[cur][0]} بيانات ${veh}</h3>
   <label for="rveh">نوع ولون ${veh}</label><input id="rveh" value="${fv('rveh')}" placeholder="مثلاً: هوجن أحمر">
   <label>الصور المطلوبة</label><p class="sub" style="margin:0">صوّر بوضوح، والصور دي محدش هيشوفها غير الأدمن</p>
   <div class="ups">${DOCS.map(([k, l]) => `<label class="up ${files[k] ? 'has' : ''}">${files[k] ? `<img src="${files[k].url}" alt="">` : DOC}<span>${l.replace('المركبة', veh)}</span><input type="file" accept="image/*" data-file="${k}"></label>`).join('')}</div>` : ''}
@@ -1068,6 +1085,8 @@ async function act(a, d) {
     case 'push-later': S.pushLater = true; break;
     case 'quick-in': { const sv = getSaved(); if (!sv) break; if (await quickIn(sv)) return; break; }
     case 'forget': localStorage.removeItem(SAVED); break;
+    case 'have-acc': S.picked = true; try { localStorage.removeItem(PICK); } catch (x) {} break;
+    case 'repick': S.picked = false; break;
     case 'logout': {
       await stopPush();
       const {data: {session}} = await sb.auth.getSession();
@@ -1294,6 +1313,7 @@ document.addEventListener('click', async e => {
   if (d.go) { S.cView = d.go; render(); scrollTo(0, 0); return; }
   if (d.mode) { S.f.mode = d.mode; render(); return; }
   if (d.join) { S.f.join = d.join; render(); return; }
+  if (d.pick) { S.f.join = d.pick === 'client' ? 'client' : 'driver'; S.f.rtype = d.pick === 'car' ? 'car' : 'moto'; try { localStorage.setItem(PICK, d.pick); } catch (x) {} S.picked = true; render(); return; }
   if (d.gender) { S.f.gender = d.gender; render(); return; }
   if (d.job) { S.f.job = d.job; render(); return; }
   if (d.star) { S.f.stars = +d.star; render(); return; }
