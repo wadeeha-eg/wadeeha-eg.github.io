@@ -376,8 +376,15 @@ function route(r) {
 function updList(q) {
   return S.updates.slice().reverse().map(u => `<li class="${u.author_id === S.me.id ? 'mine' : ''}"><time>${hm(u.created_at)}</time><b>${esc(u.text || '')}</b>${u.author_id === S.me.id ? '<small>انت</small>' : ''}${u.img_path && S.urls[u.img_path] ? `<a href="${esc(S.urls[u.img_path])}" target="_blank" rel="noopener"><img src="${esc(S.urls[u.img_path])}" alt="صورة"></a>` : ''}</li>`).join('') || '<li><span></span><span style="color:var(--mute)">لسه مفيش تحديثات</span></li>';
 }
+// أزرار السواق الرئيسية: ثابتة دايماً قدامه في كل مراحل المشوار
+function mainBtns(q) {
+  const mid = q.kind === 'car' ? ['🚗', 'العربية جاهزة'] : q.mode === 'send' ? ['📦', 'جاي أستلم الحاجة'] : ['🛒', 'بشتري طلبك'];
+  return [['🛵', 'أنا في الطريق'], ['🚦', 'الطريق زحمة'], mid, ['🏠', 'أنا تحت البيت'], ['✅', 'وصلت وجاهز للتسليم']];
+}
 function msgBox(q, quick) {
-  return `${quick ? `<div class="qs">${quick.map(t => `<button data-act="say" data-t="${esc(t)}">${esc(t)}</button>`).join('')}</div>` : ''}
+  const main = quick ? mainBtns(q) : [], extra = quick ? quick.filter(t => !main.some(m => m[1] === t)) : [];
+  return `${quick ? `<div class="mainq">${main.map(([i, t]) => `<button data-act="say" data-t="${esc(t)}"><span aria-hidden="true">${i}</span>${esc(t)}</button>`).join('')}</div>
+    ${extra.length ? `<div class="qs">${extra.map(t => `<button data-act="say" data-t="${esc(t)}">${esc(t)}</button>`).join('')}</div>` : ''}` : ''}
   <div class="row"><input id="msg" value="${fv('msg')}" placeholder="${quick ? 'أو اكتب رسالة للعميل' : 'اكتب رسالة للسواق'}" style="flex:3 1 180px">
   <label class="att ${files.msg ? 'has' : ''}">${files.msg ? 'الصورة جاهزة' : 'صورة'}<input type="file" accept="image/*" data-file="msg"></label>
   <button class="btn sm" data-act="send-msg" style="flex:0 0 auto">ابعت</button></div>`;
