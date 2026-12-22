@@ -782,6 +782,16 @@ const ageTxt = b => { const a = age(b); return a != null && a >= 0 ? `<p class="
 const stars = (p, n) => n > 0 ? `★ ${esc(p)} <small style="color:var(--mute)">(${n})</small>` : '<span class="tag">جديد</span>';
 
 // ---------- أول مرة: البيانات والتسجيل كسواق ----------
+// تاريخ الميلاد: يوم وشهر وسنة، أسهل من التقويم
+const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+const bdParts = () => { const [y, m, d] = String(S.person?.birth_date || '').split('-').map(Number); return {d: +(S.f.bd ?? d) || 0, m: +(S.f.bm ?? m) || 0, y: +(S.f.by ?? y) || 0}; };
+const bdMax = p => p.m ? new Date(p.y || 2000, p.m, 0).getDate() : 31;
+const bdVal = () => { const p = bdParts(); return p.d && p.m && p.y && p.d <= bdMax(p) ? [p.y, String(p.m).padStart(2, '0'), String(p.d).padStart(2, '0')].join('-') : ''; };
+function bdField() {
+  const p = bdParts(), top = new Date().getFullYear() - 16;
+  const sel = (id, lbl, now, list) => `<select id="${id}" aria-label="${lbl}"><option value="">${lbl}</option>${list.map(([v, t]) => `<option value="${v}" ${v === now ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
+  return `<label for="bd">تاريخ ميلادك (زي البطاقة)</label><div class="bd">${sel('bd', 'اليوم', p.d, Array.from({length: bdMax(p)}, (_, i) => [i + 1, i + 1]))}${sel('bm', 'الشهر', p.m, MONTHS.map((t, i) => [i + 1, `${i + 1} - ${t}`]))}${sel('by', 'السنة', p.y, Array.from({length: top - 1929}, (_, i) => [top - i, top - i]))}</div>${ageTxt(bdVal())}`;
+}
 function onboard() {
   if (S.f.join == null) { const p = getPick(); if (p) { S.f.join = p === 'client' ? 'client' : 'driver'; S.f.rtype = p === 'car' ? 'car' : 'moto'; } }
   const join = !S.editMe && (S.cView === 'join' || S.f.join === 'driver');
@@ -796,7 +806,7 @@ function onboard() {
   ${confirmBox}
   <label for="name">الاسم ثلاثي على الأقل</label><input id="name" autocomplete="name" placeholder="مثلاً: محمد أحمد علي" value="${fv('name', S.me.name || '')}">
   <label for="phone">رقم الموبايل</label><input id="phone" type="tel" dir="ltr" autocomplete="tel" value="${fv('phone', S.me.phone || '')}" placeholder="01xxxxxxxxx">
-  <label for="bdate">تاريخ الميلاد</label><input id="bdate" type="date" min="1930-01-01" max="${dstr(new Date())}" value="${fv('bdate', P.birth_date || '')}">${ageTxt(S.f.bdate || P.birth_date)}
+  ${bdField()}
   <label>النوع</label><div class="seg"><button data-gender="male" aria-pressed="${g === 'male'}">ذكر</button><button data-gender="female" aria-pressed="${g === 'female'}">أنثى</button></div>
   <label for="area">ساكن فين؟</label><input id="area" value="${fv('area', P.area || '')}" placeholder="اسم المدينة أو القرية">
   <label for="marital">الحالة الاجتماعية</label><select id="marital"><option value="">اختار</option>${Object.entries(MARITAL).map(([k, l]) => `<option value="${k}" ${(S.f.marital || P.marital) === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
@@ -2122,7 +2132,7 @@ document.addEventListener('input', e => {
 document.addEventListener('change', async e => {
   const t = e.target;
   if (t.dataset.file && t.files[0]) { const k = t.dataset.file; if (files[k]) URL.revokeObjectURL(files[k].url); files[k] = {file: t.files[0], url: URL.createObjectURL(t.files[0])}; render(); return; }
-  if (t.id === 'rtype' || t.id === 'occ' || t.id === 'cpay' || t.id === 'cpay2' || t.id === 'bdate' || t.id === 'marital') { S.f[t.id] = t.value; render(); }
+  if (t.id === 'rtype' || t.id === 'occ' || t.id === 'cpay' || t.id === 'cpay2' || /^b[dmy]$/.test(t.id) || t.id === 'marital') { S.f[t.id] = t.value; const p = bdParts(); if (p.d > bdMax(p)) S.f.bd = ''; render(); }
   if (t.id === 'pat') S.f.pat = t.value;
   if (t.id === 'day') { S.day = t.value || dstr(new Date()); S.sel = null; await loadAdmin(); render(); }
 });
@@ -2190,10 +2200,10 @@ async function act(a, d) {
       if (!/^01\d{9}$/.test(phone)) return toast('اكتب رقم موبايل صحيح من 11 رقم');
       const upd = {name, phone};
       const P = S.person || {};
-      const per = {id: me.id, birth_date: val('bdate') || P.birth_date, gender: S.f.gender || P.gender, area: (val('area') || P.area || '').trim(),
+      const per = {id: me.id, birth_date: bdVal(), gender: S.f.gender || P.gender, area: (val('area') || P.area || '').trim(),
         marital: val('marital') || P.marital, job: S.f.job || P.job, job_title: (S.f.job || P.job) === 'working' ? ((val('jobt') || P.job_title || '').trim() || null) : null, updated_at: new Date().toISOString()};
       const ag = age(per.birth_date);
-      if (!per.birth_date || ag == null || ag > 95) return toast('اكتب تاريخ ميلادك');
+      if (!per.birth_date || ag == null || ag > 95) return toast('كمّل تاريخ ميلادك: اليوم والشهر والسنة');
       if (ag < 16) return toast('لازم سنك يكون 16 سنة أو أكتر');
       if (join && ag < 18) return toast('السواق لازم يكون سنه 18 سنة أو أكتر');
       if (!per.gender) return toast('اختار النوع');
@@ -2212,7 +2222,7 @@ async function act(a, d) {
       if (error) throw error;
       const pe = await sb.from('person').upsert(per);
       if (pe.error) throw pe.error;
-      ['bdate', 'area', 'marital', 'jobt', 'gender', 'job'].forEach(k => delete S.f[k]);
+      ['bd', 'bm', 'by', 'area', 'marital', 'jobt', 'gender', 'job'].forEach(k => delete S.f[k]);
       DOCS.forEach(([k]) => delete files[k]);
       if (S.editMe) { ['name', 'phone'].forEach(k => delete S.f[k]); S.editMe = false; await loadMe(); await loadRole(); await loadMy(); toast('بياناتك اتحفظت ✅'); break; }
       S.cView = 'home';
@@ -2277,7 +2287,7 @@ async function act(a, d) {
       const {error} = await sb.rpc('reply_feedback', {p_id: +d.id, p_reply: r}); if (error) throw error;
       delete S.f['fbr-' + d.id]; await loadFb(); toast(a === 'fb-reply' ? 'الرد اتبعت' : 'اتقفلت'); break;
     }
-    case 'edit-me': S.editMe = true; ['name', 'phone', 'bdate', 'area', 'marital', 'jobt', 'gender', 'job'].forEach(k => delete S.f[k]); scrollTo(0, 0); break;
+    case 'edit-me': S.editMe = true; ['name', 'phone', 'bd', 'bm', 'by', 'area', 'marital', 'jobt', 'gender', 'job'].forEach(k => delete S.f[k]); scrollTo(0, 0); break;
     case 'edit-cancel': S.editMe = false; scrollTo(0, 0); break;
     case 'dep-refund': {
       const ref = val('rref-' + d.id);

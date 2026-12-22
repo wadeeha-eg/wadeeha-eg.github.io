@@ -857,3 +857,7 @@ main.land{max-width:none;padding:0}
 .micw.on input,.micw.on textarea{border-color:var(--bad)}
 .micw.on .mic{background:var(--bad);color:light-dark(#fff,#2a0b08);animation:micp 1.2s ease-in-out infinite}
 @keyframes micp{50%{box-shadow:0 0 0 6px color-mix(in srgb,var(--bad) 25%,transparent)}}
+
+/* تاريخ الميلاد */
+.bd{display:grid;grid-template-columns:1fr 1.5fr 1.15fr;gap:8px}
+.bd select{min-width:0;padding-inline:8px}
