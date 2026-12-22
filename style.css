@@ -844,3 +844,16 @@ main.land{max-width:none;padding:0}
 
 /* العميل مردّش: الحاجات فين */
 .nsk button{min-height:64px}
+
+/* اتكلم بدل ما تكتب */
+.micw{position:relative;min-width:0;flex:1 1 auto}
+.micw input,.micw textarea{padding-inline-end:58px}
+.micw textarea{resize:none;display:block}
+.mic{position:absolute;inset-inline-end:4px;top:4px;width:48px;height:calc(100% - 8px);max-height:48px;min-height:40px;border:0;border-radius:10px;background:var(--soft);color:var(--brand);display:grid;place-items:center;cursor:pointer;padding:0}
+.mic svg{width:22px;height:22px}
+.ns .micw textarea,.fbm .micw textarea{margin-top:0}.ns .micw,.fbm .micw{margin-top:8px}
+.micst{display:block;font-size:var(--fs-sm);color:var(--mute);line-height:1.6}
+.micst:not(:empty){margin-top:6px}
+.micw.on input,.micw.on textarea{border-color:var(--bad)}
+.micw.on .mic{background:var(--bad);color:light-dark(#fff,#2a0b08);animation:micp 1.2s ease-in-out infinite}
+@keyframes micp{50%{box-shadow:0 0 0 6px color-mix(in srgb,var(--bad) 25%,transparent)}}

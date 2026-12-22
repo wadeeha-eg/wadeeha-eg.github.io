@@ -443,12 +443,84 @@ function roleTxt() {
 // ارتفاع الهيدر، علشان ليبل الدور يثبت تحته بالظبط
 const headH = () => document.documentElement.style.setProperty('--hh', (document.querySelector('header')?.offsetHeight || 0) + 'px');
 addEventListener('resize', headH);
+// ---------- اتكلم بدل ما تكتب ----------
+// بيستخدم خدمة المتصفح نفسه. لو مش موجودة (أو الموقع مفتوح جوه فيسبوك) الزرار مابيظهرش
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition, MIC_SEEN = 'wadeeha-mic';
+// خانات الكلام بس. الفلوس والأرقام والأسامي لأ، علشان الغلطة فيها بتعمل مشكلة
+const MIC_IN = /^(s[ipa]\d|it\d|to|from|cfrom|cto|mnote|cnote|msg|fbtxt|fbr-.+|nsnote|cxwhy|nfw|rtw|pbw|rcmt)$/;
+const MIC_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="2.5" width="7" height="12" rx="3.5" fill="currentColor"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3.5M8.5 21.5h7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+let micOff = !SR || /FBAN|FBAV|FB_IAB|Instagram|; wv\)/.test(navigator.userAgent), mic = null, micDone = '';
+function micTick() {
+  if (micOff) return;
+  app.querySelectorAll('input[id],textarea[id]').forEach(el => {
+    if (!MIC_IN.test(el.id) || el.parentNode.classList.contains('micw')) return;
+    const box = document.createElement('div'); box.className = 'micw';
+    if (el.style.flex) { box.style.flex = el.style.flex; el.style.flex = ''; }
+    el.before(box); box.append(el);
+    const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'mic'; btn.dataset.mic = el.id; btn.innerHTML = MIC_SVG;
+    const st = document.createElement('small'); st.className = 'micst'; st.setAttribute('role', 'status'); box.append(btn, st);
+  });
+  micPaint();
+  if (mic && !document.getElementById(mic.id)) micEnd();
+}
+function micPaint() {
+  app.querySelectorAll('.micw').forEach(box => {
+    const b = box.querySelector('.mic'), on = mic?.id === b.dataset.mic;
+    box.classList.toggle('on', on); b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', on ? 'خلصت كلام' : 'اتكلم بدل ما تكتب'); b.title = b.getAttribute('aria-label');
+    const t = on ? (mic.live ? '🔴 سامعك، اتكلم… ولما تخلص دوس على المايك' : 'استنى لحظة…') : micDone === b.dataset.mic ? '✅ راجع الكلام وعدّله لو فيه غلطة' : '', s = box.querySelector('.micst');
+    if (s.textContent !== t) s.textContent = t;
+  });
+}
+// بنقفل من عندنا على طول، وأي كلام يوصل بعدها مايتكتبش (علشان الخانة ماتتمليش تاني بعد ما الرسالة تتبعت)
+function micEnd(done) {
+  const m = mic; if (!m) return; mic = null; clearTimeout(m.t); micDone = done && m.got ? m.id : '';
+  try { m.rec.abort(); } catch (e) {}
+  micPaint();
+}
+function micStop() { const m = mic; if (!m) return; try { m.rec.stop(); } catch (e) {} clearTimeout(m.t); m.t = setTimeout(() => { if (mic === m) micEnd(true); }, 1500); }
+const MIC_ERR = {'not-allowed': 'المايك مقفول. اسمح بيه من علامة القفل 🔒 جنب العنوان فوق وجرّب تاني', 'audio-capture': 'مش لاقيين مايك شغال على الجهاز', network: '📡 تحويل الكلام محتاج نت كويس. جرّب تاني أو اكتب', 'no-speech': 'مسمعناش حاجة. قرّب الموبايل واتكلم تاني'};
+function micStart(id) {
+  micEnd(); micDone = '';
+  const el = document.getElementById(id); if (!el) return;
+  const rec = new SR(), m = {id, rec, base: el.value.trim(), got: false, live: false};
+  rec.lang = 'ar-EG'; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
+  const quiet = ms => { clearTimeout(m.t); m.t = setTimeout(() => { if (mic === m) micStop(); }, ms); };
+  rec.onstart = () => { if (mic !== m) return; m.live = true; quiet(12000); micPaint(); };
+  rec.onresult = e => {
+    if (mic !== m) return;
+    // بعض الموبايلات بتبعت الجملة من أولها كل مرة، فمانكررهاش
+    let t = ''; for (const r of e.results) { const x = r[0].transcript.trim(); t = !t || x.startsWith(t) ? x || t : t + ' ' + x; }
+    const f = document.getElementById(id); if (!f || !t) return;
+    let v = (m.base ? m.base + ' ' : '') + t; if (f.maxLength > 0) v = v.slice(0, f.maxLength);
+    m.got = true; f.value = v; f.dispatchEvent(new Event('input', {bubbles: true})); f.scrollLeft = -f.scrollWidth; f.scrollTop = f.scrollHeight; quiet(5000);
+  };
+  rec.onerror = e => {
+    if (mic !== m || e.error === 'aborted') return;
+    if (e.error === 'service-not-allowed' || e.error === 'language-not-supported') { micEnd(); micOff = true; render(); toast('المتصفح ده مابيدعمش الكلام. اكتب عادي، أو افتح الموقع من Chrome'); return; }
+    if (e.error === 'no-speech' && m.got) return;
+    micEnd(true); toast(MIC_ERR[e.error] || 'الكلام ماتسجّلش. جرّب تاني أو اكتب');
+  };
+  rec.onend = () => { if (mic === m) micEnd(true); };
+  mic = m; micPaint();
+  try { rec.start(); } catch (e) { micEnd(); toast('الكلام ماتسجّلش. جرّب تاني أو اكتب'); return; }
+  let seen; try { seen = localStorage.getItem(MIC_SEEN); localStorage.setItem(MIC_SEEN, '1'); } catch (e) {}
+  if (!seen) toast('صوتك بيتحوّل لكتابة عن طريق خدمة المتصفح (زي جوجل أو أبل)، ووديها مابتسجّلوش');
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest?.('.mic');
+  if (b) { e.stopPropagation(); e.preventDefault(); mic?.id === b.dataset.mic ? micStop() : micStart(b.dataset.mic); return; }
+  if (e.target.closest?.('button,a')) { micEnd(); micDone = ''; micPaint(); }
+}, true);
+// لو كتب بإيده وهو بيتكلم، كتابته هي اللي تمشي
+document.addEventListener('input', e => { if (!e.isTrusted) return; if (mic?.id === e.target.id) micEnd(); if (micDone) { micDone = ''; micPaint(); } }, true);
+document.addEventListener('visibilitychange', () => { if (document.hidden) micEnd(true); });
 function render() {
   const a = document.activeElement, id = a && a.id;
   let s1, s2; try { s1 = a.selectionStart; s2 = a.selectionEnd; } catch (e) {}
   const wasLand = app.classList.contains('land'), land = isLand();
   app.className = land ? 'land' : S.me && S.me.role === 'admin' ? 'wide' : '';
   app.innerHTML = view();
+  micTick();
   if (wasLand && !land) scrollTo(0, 0);
   $('#whoMe').innerHTML = S.me ? `<span class="rolechip">${roleTxt()}</span><span class="me-n">${esc(S.me.name || S.me.email)}</span><span class="me-b">${S.me.name ? `<button data-act="my">حسابي</button>` : ''}<button data-act="logout">خروج</button></span>` : '';
   if (id) { const e = document.getElementById(id); if (e && e.tagName !== 'BUTTON') { e.focus(); try { e.setSelectionRange(s1, s2); } catch (x) {} } }
