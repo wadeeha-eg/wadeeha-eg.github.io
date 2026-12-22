@@ -350,6 +350,11 @@ document.querySelectorAll('.js-home').forEach(a => a.addEventListener('click', e
 {
   const hm = document.getElementById('goHome'); let mkT = 0;
   hm?.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') return; hm.classList.add('mk'); clearTimeout(mkT); mkT = setTimeout(() => hm.classList.remove('mk'), 1300); });
+  // على الموبايل (مفيش ماوس): اللوجو بيتحول لأيقونة لوحده كل 5 ثواني، ويفضل أيقونة ثانية ونص ويرجع
+  if (hm && matchMedia('(hover: none)').matches) setInterval(() => {
+    if (document.hidden || hm.classList.contains('mk')) return;
+    hm.classList.add('mk'); clearTimeout(mkT); mkT = setTimeout(() => hm.classList.remove('mk'), 1500);
+  }, 5000);
 }
 // ---------- الوضع الليلي والنهاري ----------
 // لو محدش اختار، بيمشي على إعداد الموبايل. والاختيار بيتحفظ على الموبايل
@@ -1818,25 +1823,52 @@ sb.auth.onAuthStateChange(ev => {
 // ---------- تنزيل وديها كتطبيق على الموبايل ----------
 if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(console.error));
 (() => {
-  const box = $('#install'); if (!box) return;
-  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
-  const later = +localStorage.getItem('wadeeha-install-later') || 0;
-  if (standalone || Date.now() - later < 3 * 864e5) return;
-  const hide = () => { box.hidden = true; localStorage.setItem('wadeeha-install-later', Date.now()); };
-  const show = (text, btn) => {
-    box.innerHTML = `<img src="icon-192.png" alt=""><div class="t"><b>نزّل وديها على موبايلك</b>${text}</div>${btn ? '<button data-i="go">نزّل</button>' : ''}<button class="x" data-i="x" aria-label="بعدين">✕</button>`;
+  const box = $('#install'), btn = $('#inst'); if (!box) return;
+  const INST = 'wadeeha-installed';
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  let ev = null;
+  // الزرار اللي فوق: متقفل لو الأبلكيشن متنزّل، وشغال لو لأ
+  const setBtn = on => {
+    if (!btn) return;
+    btn.disabled = !on;
+    btn.classList.toggle('done', !on);
+    btn.querySelector('.ii').textContent = on ? '📲' : '✓';
+    btn.querySelector('.il').textContent = on ? 'نزّل التطبيق' : 'متنزّل';
+    btn.setAttribute('aria-label', on ? 'نزّل التطبيق' : 'التطبيق متنزّل عندك');
+    btn.title = on ? 'نزّل وديها على موبايلك' : 'وديها متنزّل عندك';
+  };
+  const installed = () => { try { localStorage.setItem(INST, '1'); } catch (e) {} setBtn(false); box.hidden = true; };
+  const notInstalled = () => { try { localStorage.removeItem(INST); } catch (e) {} setBtn(true); };
+  if (standalone() || localStorage.getItem(INST) === '1') installed(); else setBtn(true);
+  // كروم على أندرويد بيقدر يقول لو الأبلكيشن متنزّل حتى لو فاتح من المتصفح
+  navigator.getInstalledRelatedApps?.().then(l => { if (l && l.length) installed(); }).catch(() => {});
+  const show = (text, go) => {
+    box.innerHTML = `<img src="icon-192.png" alt=""><div class="t"><b>نزّل وديها على موبايلك</b>${text}</div>${go ? '<button data-i="go">نزّل</button>' : ''}<button class="x" data-i="x" aria-label="اقفل">✕</button>`;
     box.hidden = false;
   };
-  let ev = null;
-  addEventListener('beforeinstallprompt', e => { e.preventDefault(); ev = e; show('أيقونة على الشاشة، وتفتحه بدوسة من غير المتصفح', true); });
-  addEventListener('appinstalled', () => { box.hidden = true; toast('وديها اتنزّل على موبايلك'); });
-  box.addEventListener('click', async e => {
-    const b = e.target.closest('button'); if (!b) return;
-    if (b.dataset.i === 'x') return hide();
-    if (ev) { ev.prompt(); const r = await ev.userChoice; ev = null; if (r.outcome !== 'accepted') hide(); else box.hidden = true; }
+  const howTo = () => ios
+    ? 'دوس على زرار المشاركة <b style="display:inline">⬆</b> تحت، وبعدين «إضافة إلى الشاشة الرئيسية»'
+    : 'افتح قايمة المتصفح <b style="display:inline">⋮</b> واختار «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية»';
+  const ask = async () => {
+    if (ev) { ev.prompt(); const r = await ev.userChoice; ev = null; box.hidden = true; if (r.outcome === 'accepted') installed(); return; }
+    show(howTo());
+  };
+  // المتصفح بيبعت الحدث ده بس لو الأبلكيشن مش متنزّل، فلو جه يبقى اتمسح أو لسه متنزّلش
+  addEventListener('beforeinstallprompt', e => {
+    e.preventDefault(); ev = e; notInstalled();
+    const later = +localStorage.getItem('wadeeha-install-later') || 0;
+    if (Date.now() - later > 3 * 864e5) show('أيقونة على الشاشة، وتفتحه بدوسة من غير المتصفح', true);
   });
-  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  if (ios) show('دوس على زرار المشاركة <b style="display:inline">⬆</b> تحت، وبعدين «إضافة إلى الشاشة الرئيسية»');
+  addEventListener('appinstalled', () => { installed(); toast('وديها اتنزّل على موبايلك'); });
+  btn?.addEventListener('click', () => { if (!btn.disabled) ask(); });
+  box.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.i === 'x') { box.hidden = true; localStorage.setItem('wadeeha-install-later', Date.now()); return; }
+    ask();
+  });
+  const later = +localStorage.getItem('wadeeha-install-later') || 0;
+  if (ios && !standalone() && Date.now() - later > 3 * 864e5) show(howTo());
 })();
 start();
 })();

@@ -517,3 +517,12 @@ header{border-bottom:1px solid light-dark(transparent,#ff8a3d55)}
   .top .home:hover .mark,.top .home:focus-visible .mark{opacity:1;transform:translateX(-50%) scale(1.1) rotate(0)}
 }
 @media (prefers-reduced-motion:reduce){.top .home .mark,.top .home .logo{transition:opacity .2s}.top .home .mark{transform:translateX(-50%)}}
+/* زرار تنزيل التطبيق الثابت في الهيدر */
+.top .inst{flex:none;display:inline-flex;align-items:center;gap:6px;height:38px;padding:0 14px;border-radius:99px;border:1px solid #ff8a3d;background:#ff8a3d;color:#1b0c02;font-size:var(--fs-sm,13px);font-weight:700;cursor:pointer;white-space:nowrap;transition:transform .15s,opacity .2s}
+.top .inst:hover:not(:disabled){transform:translateY(-1px)}
+.top .inst:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.top .inst .ii{font-size:16px;line-height:1}
+.top .inst:disabled{background:transparent;border-color:#ffffff40;color:#ffffffb0;cursor:default}
+.top .inst:disabled .ii{color:#5fd197;font-weight:800}
+@media(max-width:480px){.top .inst{width:38px;padding:0;justify-content:center}.top .inst .il{display:none}}
+.top .inst{margin-inline-start:auto}.top .inst+.thm{margin-inline-start:0}
