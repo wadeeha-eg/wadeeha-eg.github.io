@@ -897,3 +897,5 @@ main.land{max-width:none;padding:0}
 .rvs .gsum{margin-bottom:14px}
 [hidden]{display:none!important}
 .gu{margin-top:8px}
+.gi-g .gh{margin:0;height:52px;display:flex;flex-direction:column;justify-content:center;align-items:center;background:var(--soft);border-radius:12px;line-height:1.5}.gh small{color:var(--mute)}
+.gu button{padding-inline:4px}

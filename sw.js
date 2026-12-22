@@ -1,5 +1,5 @@
 // وديها: خدمة صغيرة بتخلي الموقع يتنزّل كتطبيق، وبتفتح بسرعة حتى لو النت ضعيف
-const CACHE = 'wadeeha-v33';
+const CACHE = 'wadeeha-v34';
 const FILES = ['./', 'index.html', 'app.js', 'style.css', 'config.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png', 'logo-head.png', 'logo-full.png', 'mark-head.png', 'mark-head-dark.png'];
 
 self.addEventListener('install', e => {
