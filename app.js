@@ -346,6 +346,11 @@ async function goHome() {
   render(); scrollTo({top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'});
 }
 document.querySelectorAll('.js-home').forEach(a => a.addEventListener('click', e => { e.preventDefault(); goHome(); }));
+// على الموبايل مفيش «وقوف» بالماوس، فأول ما الصباع يلمس اللوجو بيتحول لأيقونة ثانية وبيرجع
+{
+  const hm = document.getElementById('goHome'); let mkT = 0;
+  hm?.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') return; hm.classList.add('mk'); clearTimeout(mkT); mkT = setTimeout(() => hm.classList.remove('mk'), 1300); });
+}
 // ---------- الوضع الليلي والنهاري ----------
 // لو محدش اختار، بيمشي على إعداد الموبايل. والاختيار بيتحفظ على الموبايل
 const THEME = 'wadeeha-theme';
@@ -353,7 +358,7 @@ const isDark = () => { const t = document.documentElement.style.colorScheme; ret
 function paintTheme() {
   const b = $('#thm'); if (!b) return; const d = isDark();
   b.textContent = d ? '☀️' : '🌙'; b.setAttribute('aria-label', d ? 'الوضع النهاري' : 'الوضع الليلي'); b.title = b.getAttribute('aria-label');
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', d ? '#0b1520' : '#0f2a44');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', d ? '#060c13' : '#0f2a44');
 }
 $('#thm')?.addEventListener('click', () => {
   const t = isDark() ? 'light' : 'dark';
@@ -1861,14 +1866,21 @@ start();
     g.style.setProperty('--y', Math.round(y) + 'px');
     // لون الأيقونة حسب اللي تحتها: فوق الغامق فاتحة، وفوق الفاتح غامقة (ومن غير ما تتقلب)
     const cx = Math.max(6, Math.min(innerWidth - s - 6, x)) + s / 2, cy = y + s / 2;
-    let el = document.elementFromPoint(cx, cy), lum = 1;
-    while (el) {
-      const m = getComputedStyle(el).backgroundColor.match(/[\d.]+/g);
-      if (m && (m[3] === undefined || +m[3] > 0.5)) { lum = (0.299 * m[0] + 0.587 * m[1] + 0.114 * m[2]) / 255; break; }
-      el = el.parentElement;
-    }
-    if (!el) lum = matchMedia('(prefers-color-scheme: dark)').matches && document.documentElement.style.colorScheme !== 'light' ? 0 : 1;
-    const want = lum < 0.5 ? 'mark-head.png' : 'mark-head-dark.png';
+    // بنبص على 5 نقط تحت الأيقونة (النص والأطراف) وناخد متوسط إضاءة الخلفية، شاملة الألوان المتدرجة والشفافة
+    const rgb = t => (t.match(/[\d.]+/g) || []).map(Number);
+    const bgAt = (px, py) => {
+      const st = [];
+      for (let e = document.elementFromPoint(px, py); e && e.nodeType === 1; e = e.parentElement) {
+        const cs = getComputedStyle(e), gi = cs.backgroundImage.match(/rgba?\([^)]+\)/), bc = rgb(cs.backgroundColor);
+        if (bc.length >= 3 && (bc[3] ?? 1) > 0) st.push(bc); else if (gi && !/url\(/.test(cs.backgroundImage)) st.push(rgb(gi[0]));
+        if (st.length && (st[st.length - 1][3] ?? 1) > 0.9) break;
+      }
+      let c = rgb(getComputedStyle(document.body).backgroundColor);
+      for (let i = st.length - 1; i >= 0; i--) { const k = st[i], al = k[3] ?? 1; c = [0, 1, 2].map(j => k[j] * al + c[j] * (1 - al)); }
+      return (0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]) / 255;
+    };
+    const q = s * 0.35, pts = [[cx, cy], [cx - q, cy - q], [cx + q, cy - q], [cx - q, cy + q], [cx + q, cy + q]];
+    const lum = pts.reduce((t, p) => t + bgAt(Math.max(0, Math.min(innerWidth - 1, p[0])), Math.max(0, Math.min(innerHeight - 1, p[1]))), 0) / pts.length;    const want = lum < 0.5 ? 'mark-head.png' : 'mark-head-dark.png';
     if (!g.src.endsWith(want)) g.src = want;
     g.classList.add('on');
   };
