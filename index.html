@@ -19,10 +19,11 @@
 <script>try{var t=localStorage.getItem('wadeeha-theme');if(t==='dark'||t==='light')document.documentElement.style.colorScheme=t}catch(e){}</script>
 </head>
 <body>
-<!-- شاشة الافتتاح: 10 ثواني أو أقل لو داس تخطي -->
+<!-- شاشة الافتتاح: 7 ثواني أو أقل لو داس تخطي -->
 <div id="splash" aria-label="وديها">
   <button class="sk" type="button">تخطي</button>
   <button class="mu" type="button" aria-label="اقفل الصوت">🔊</button>
+  <div class="tap" aria-hidden="true">👆 المس الشاشة</div>
   <div class="brand">
     <div class="blogo"><img src="logo-full.png" alt="وديها" width="320" height="232"></div>
     <p>أي حاجة توصلك… وأي مشوار يتوصّل</p>
@@ -63,8 +64,12 @@
   var t0 = performance.now(), ctx = null, master = null, played = false, MUTE = 'wadeeha-mute';
   var muted = false; try { muted = localStorage.getItem(MUTE) === '1'; } catch (e) {}
   var mb = s.querySelector('.mu');
+  var tap = s.querySelector('.tap');
   var paint = function () { mb.textContent = muted ? '🔇' : '🔊'; mb.setAttribute('aria-label', muted ? 'شغّل الصوت' : 'اقفل الصوت'); };
+  // رسالة «المس الشاشة» بتختفي أول ما حد يلمس الشاشة
+  var tapGone = function () { if (tap) tap.classList.add('gone'); };
   paint();
+  if (muted) tapGone(); // الصوت مقفول، فمفيش داعي نطلب منه يلمس
   function play() {
     if (played || muted || !ctx || ctx.state !== 'running' || !s.isConnected) return;
     played = true;
@@ -119,11 +124,11 @@
   wake(); // لو المتصفح سمح يشتغل لوحده
   // على الموبايل المتصفح بيسمح بالصوت بعد ما الصباع يتشال من الشاشة (touchend/click)، مش أول ما يلمسها
   ['touchend', 'pointerup', 'click', 'keydown'].forEach(function (ev) {
-    document.addEventListener(ev, function (e) { if (e.target.closest && e.target.closest('.sk,.mu')) return; wake(); }, {capture: true, passive: true});
+    document.addEventListener(ev, function (e) { if (e.target.closest && e.target.closest('.sk,.mu')) return; tapGone(); wake(); }, {capture: true, passive: true});
   });
   mb.onclick = function () {
     muted = !muted; try { localStorage.setItem(MUTE, muted ? '1' : '0'); } catch (e) {}
-    paint(); if (muted) { hush(); played = true; } else { played = false; wake(); }
+    paint(); if (muted) { hush(); played = true; tapGone(); } else { played = false; wake(); }
   };
   var done = function () { if (!s.isConnected) return; hush(); s.classList.add('out'); setTimeout(function () { s.remove(); }, 450); };
   s.querySelector('.sk').onclick = done;

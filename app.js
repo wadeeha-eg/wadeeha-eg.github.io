@@ -1890,7 +1890,9 @@ start();
     const r = secs[best].getBoundingClientRect(), right = best % 2 === 0, s = g.offsetWidth || 30;
     // بتقف عند أول السيكشن (وتفضل جوه الشاشة)، ونصها برة الكارت ونصها عليه
     const hb = document.querySelector('.top')?.getBoundingClientRect().bottom || 0, top0 = Math.max(12, hb + 8);
-    const y = Math.max(top0, Math.min(vh - s - 70, r.top + 14));
+    // بتقف قدام نص السيكشن، ولو السيكشن أطول من الشاشة بتقف في نص الجزء الظاهر منه
+    const vTop = Math.max(r.top, top0), vBot = Math.min(r.bottom, vh - 70);
+    const y = Math.max(top0, Math.min(vh - s - 70, (vTop + vBot) / 2 - s / 2));
     const x = right ? r.right - s * 0.55 : r.left - s * 0.45;
     const key = best + (right ? 'r' : 'l');
     if (key !== last) { g.classList.remove('hop'); void g.offsetWidth; g.classList.add('hop'); last = key; }
