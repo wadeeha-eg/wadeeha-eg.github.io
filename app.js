@@ -177,6 +177,7 @@ async function loadAdmin() {
   S.drivers = all.filter(d => d.driver_status !== 'pending');
   const [pl, pa] = await Promise.all([sb.rpc('pay_list', {p_driver: null, p_back: 30}), sb.rpc('pay_acct', {p_driver: null})]);
   S.payAll = pl.data || []; S.acctAll = pa.data || [];
+  try { await loadFb(); } catch (e) { console.error(e); }
   if (S.aTab === 'pending') {
     await sign('docs', S.pending.flatMap(d => Object.values(d.docs || {})));
     if (S.pending.length) { const pe = await sb.from('person').select('*').in('id', S.pending.map(p => p.id)); S.personMap = Object.assign(S.personMap || {}, Object.fromEntries((pe.data || []).map(x => [x.id, x]))); }
@@ -287,6 +288,68 @@ function subscribe() {
 }
 
 // ---------- الرسم ----------
+// ---------- عداد الأرقام: كام سواق موتوسيكل وكام عربية وكام عميل ----------
+// الأرقام جاية من دالة site_stats اللي بترجّع 3 أرقام بس من غير أي بيانات شخصية
+const CNT_DONE = new Set(); // الشاشات اللي العداد عدّ فيها خلاص، علشان ميعدّش من الصفر مع كل تحديث
+async function loadStats() {
+  try {
+    const {data, error} = await sb.rpc('site_stats'); if (error) throw error;
+    const old = JSON.stringify(S.stats); S.stats = data;
+    if (old !== JSON.stringify(data) && document.querySelector('.stats')) render();
+  } catch (e) { console.error(e); }
+}
+function statsBar(key) {
+  const st = S.stats;
+  const items = [['🛵', 'moto', 'سواق دليفري'], ['🚗', 'car', 'سواق عربية'], ['👤', 'clients', 'عميل']];
+  return `<section class="stats" aria-label="أرقام وديها">${items.map(([i, k, l]) => {
+    const n = st ? +st[k] || 0 : null;
+    return `<div class="stt"><span class="si" aria-hidden="true">${i}</span>${n === null ? '<b class="cnt">—</b>' : cnt(n, 'st-' + key + '-' + k)}<small>${l}</small></div>`;
+  }).join('')}</section>`;
+}
+// أي رقم بيعدّ: بيبدأ من الصفر كل ما الشخص يعدّي عليه وهو بيسكرول، وتحديث الشاشة لوحده مش بيرجّعه للصفر
+const fmtCnt = (v, m) => m ? money(v) : Math.round(v).toLocaleString('en-US');
+const cnt = (n, key, m) => `<b class="cnt" data-to="${+n || 0}" data-key="${key}"${m ? ' data-m="1"' : ''}>${fmtCnt(CNT_DONE.has(key) ? +n || 0 : 0, m)}</b>`;
+const cntIO = 'IntersectionObserver' in window ? new IntersectionObserver(es => es.forEach(e => {
+  const el = e.target;
+  if (!e.isIntersecting) { if (CNT_DONE.has(el.dataset.key)) { el.dataset.out = '1'; el.textContent = fmtCnt(0, el.dataset.m); } return; }
+  if (!CNT_DONE.has(el.dataset.key) || el.dataset.out) { delete el.dataset.out; countUp(el); }
+}), {threshold: .5}) : null;
+function countUp(el) {
+  const to = +el.dataset.to, m = el.dataset.m; CNT_DONE.add(el.dataset.key);
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches || !to) { el.textContent = fmtCnt(to, m); return; }
+  const t0 = performance.now(), dur = 1500, run = (el.dataset.run = String(t0));
+  const step = now => {
+    if (el.dataset.run !== run || el.dataset.out) return; // اتلغى لأنه خرج من الشاشة أو بدأ عدّ جديد
+    const p = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - p, 3);
+    el.textContent = p < 1 ? fmtCnt(m ? Math.round(to * e) : to * e, m) : fmtCnt(to, m);
+    if (p < 1) requestAnimationFrame(step); else { el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); }
+  };
+  requestAnimationFrame(step);
+}
+function statsTick() {
+  const els = document.querySelectorAll('.cnt[data-key]');
+  if (!cntIO) { els.forEach(el => { if (!CNT_DONE.has(el.dataset.key)) countUp(el); }); return; }
+  cntIO.disconnect(); els.forEach(el => cntIO.observe(el));
+}
+loadStats(); setInterval(() => { if (!document.hidden) loadStats(); }, 5 * 60000);
+
+// ---------- الوضع الليلي والنهاري ----------
+// لو محدش اختار، بيمشي على إعداد الموبايل. والاختيار بيتحفظ على الموبايل
+const THEME = 'wadeeha-theme';
+const isDark = () => { const t = document.documentElement.style.colorScheme; return t ? t === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; };
+function paintTheme() {
+  const b = $('#thm'); if (!b) return; const d = isDark();
+  b.textContent = d ? '☀️' : '🌙'; b.setAttribute('aria-label', d ? 'الوضع النهاري' : 'الوضع الليلي'); b.title = b.getAttribute('aria-label');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', d ? '#0b1520' : '#0f2a44');
+}
+$('#thm')?.addEventListener('click', () => {
+  const t = isDark() ? 'light' : 'dark';
+  document.documentElement.style.colorScheme = t; try { localStorage.setItem(THEME, t); } catch (e) {}
+  paintTheme();
+});
+matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', paintTheme);
+paintTheme();
+
 // شارة بتوضّح كل واحد داخل كإيه
 function roleTxt() {
   const m = S.me; if (!m) return '';
@@ -303,10 +366,12 @@ function render() {
   if (id) { const e = document.getElementById(id); if (e && e.tagName !== 'BUTTON') { e.focus(); try { e.setSelectionRange(s1, s2); } catch (x) {} } }
   placeMarker();
   heroTick();
+  statsTick();
 }
 function view() {
-  if (!S.me) return login();
+  if (!S.me) return statsBar('out') + login();
   if (!S.me.name || S.cView === 'join' || S.editMe || (S.me.role !== 'admin' && !S.person)) return onboard();
+  if (S.fbPage) return fbPage();
   if (S.myPage) return myPage();
   if (getPick()) try { localStorage.removeItem(PICK); } catch (x) {}
   if (S.me.role === 'admin') return admin();
@@ -347,7 +412,41 @@ function myPage() {
     ${tr('الشغل', P.job ? JOB[P.job] + (P.job_title ? ` (${esc(P.job_title)})` : '') : '')}
   </table>
   <p class="hint" style="text-align:start">🔒 بياناتك الشخصية محدش بيشوفها غير إدارة وديها. ${drv ? 'العميل' : 'السواق'} بيشوف اسمك ورقمك بس وقت المشوار</p>
-  <button class="btn alt" data-act="edit-me">✏️ عدّل بياناتك</button></div>`;
+  <button class="btn alt" data-act="edit-me">✏️ عدّل بياناتك</button></div>
+  ${m.role === 'admin' ? '' : `<button class="fbtile" data-act="fb-open"><span class="fi" aria-hidden="true">💬</span><span><b>شكاوى ومقترحات</b><small>عندك مشكلة أو فكرة؟ اكتبها وهتوصل لإدارة وديها على طول</small></span><i aria-hidden="true">‹</i></button>`}`;
+}
+// ---------- شكاوى ومقترحات ----------
+// الإرسال بيعدّي على دالة send_feedback (5 رسايل في اليوم بالكتير)، وكل واحد بيشوف رسايله بس
+const FBK = {complaint: ['😟', 'شكوى'], idea: ['💡', 'اقتراح']};
+const fbWhen = t => new Date(t).toLocaleDateString('ar-EG-u-nu-latn', {day: 'numeric', month: 'short'}) + ' · ' + hm(t);
+async function loadFb() {
+  const sel = 'id,kind,body,reply,status,created_at,replied_at' + (S.me.role === 'admin' ? ',user_id,profiles(name,phone,role,vehicle_type)' : '');
+  const {data, error} = await sb.from('feedback').select(sel).order('created_at', {ascending: false}).limit(S.me.role === 'admin' ? 100 : 30);
+  if (error) throw error; S.fb = data || [];
+}
+function fbPage() {
+  const k = S.f.fbk === 'idea' ? 'idea' : 'complaint', list = S.fb || [], len = val('fbtxt').length;
+  return `<button class="back" data-act="fb-close">→ رجوع لحسابي</button>
+  <div class="card"><h2 style="margin:0 0 4px">💬 شكاوى ومقترحات</h2><p class="sub" style="margin:0">اكتب اللي عندك، والإدارة هتقراه وترد عليك هنا</p>
+    ${stp(1, 'عاوز تبعت إيه؟', `<div class="seg"><button data-fbk="complaint" aria-pressed="${k === 'complaint'}">😟 شكوى</button><button data-fbk="idea" aria-pressed="${k === 'idea'}">💡 اقتراح</button></div>`)}
+    ${stp(2, k === 'idea' ? 'إيه فكرتك؟' : 'إيه اللي حصل؟', `<textarea id="fbtxt" rows="5" maxlength="1000" placeholder="${k === 'idea' ? 'مثلاً: يا ريت يبقى فيه…' : 'احكي اللي حصل، ولو عن مشوار قول كان إمتى ومع مين'}">${esc(S.f.fbtxt || '')}</textarea><p class="hint" style="text-align:start;margin-top:4px"><span id="fbn">${len}</span> من 1000 حرف</p>`)}
+    <button class="btn" data-act="fb-send">ابعت للإدارة</button></div>
+  <div class="sec">رسايلك اللي فاتت</div>
+  ${list.length ? list.map(x => `<div class="card fbm"><div class="fbm-h"><span class="tag">${FBK[x.kind][0]} ${FBK[x.kind][1]}</span><small>${fbWhen(x.created_at)}</small></div>
+    <p class="fbm-b">${esc(x.body)}</p>
+    ${x.reply ? `<div class="fbr"><b>👑 رد الإدارة</b><p>${esc(x.reply)}</p><small>${fbWhen(x.replied_at)}</small></div>` : `<p class="hint" style="text-align:start;margin:6px 0 0">${x.status === 'done' ? '✅ الإدارة شافتها وقفلتها' : '⏳ وصلت للإدارة، ولسه مردّتش'}</p>`}</div>`).join('') : '<div class="card empty">لسه مبعتّش حاجة</div>'}`;
+}
+// تبويب الأدمن
+function fbTab() {
+  const f = S.fbF === 'done' ? 'done' : 'new', all = S.fb || [], list = all.filter(x => x.status === f);
+  const who = p => p ? `${esc(p.name || '')} <span class="tag">${p.role === 'driver' ? (p.vehicle_type === 'car' ? '🚗 سواق عربية' : '🛵 سواق موتوسيكل') : '👤 عميل'}</span>${p.phone ? ` · <a href="tel:${esc(p.phone)}" dir="ltr">${esc(p.phone)}</a>` : ''}` : 'حساب اتمسح';
+  return `<div class="seg" style="margin-bottom:10px"><button data-fbf="new" aria-pressed="${f === 'new'}">جديدة (${all.filter(x => x.status === 'new').length})</button><button data-fbf="done" aria-pressed="${f === 'done'}">اتقفلت (${all.filter(x => x.status === 'done').length})</button></div>
+  ${list.length ? list.map(x => `<div class="card fbm"><div class="fbm-h"><span class="tag ${x.kind === 'complaint' ? 'warn' : 'ok'}">${FBK[x.kind][0]} ${FBK[x.kind][1]}</span><small>${fbWhen(x.created_at)}</small></div>
+    <p style="margin:6px 0 0;font-size:var(--fs-sm)">${who(x.profiles)}</p>
+    <p class="fbm-b">${esc(x.body)}</p>
+    ${x.reply ? `<div class="fbr"><b>ردّك</b><p>${esc(x.reply)}</p><small>${fbWhen(x.replied_at)}</small></div>` : ''}
+    ${x.status === 'new' ? `<textarea id="fbr-${x.id}" rows="2" maxlength="1000" placeholder="اكتب ردك (هيظهر له في صفحة الشكاوى)">${esc(S.f['fbr-' + x.id] || '')}</textarea>
+    <div class="row" style="margin-top:8px"><button class="btn sm" data-act="fb-reply" data-id="${x.id}">ابعت الرد</button><button class="btn sm alt" data-act="fb-close-it" data-id="${x.id}">اقفلها من غير رد</button></div>` : ''}</div>`).join('') : `<div class="card empty">${f === 'new' ? 'مفيش رسايل جديدة 👌' : 'لسه مفيش رسايل اتقفلت'}</div>`}`;
 }
 // ---------- إشعارات الموبايل ----------
 // S.push: on = شغالة، off = لسه، denied = اترفضت، ios = محتاج يتنزّل الأول، no = الموبايل مش بيدعمها
@@ -708,7 +807,7 @@ function client() {
 function clientHome() {
     if (S.cView === 'moto') return motoForm();
     if (S.cView === 'car') return carForm();
-    return `${hero('client')}<div class="sec">عاوز إيه النهارده؟</div>
+    return `${hero('client')}${statsBar('client')}<div class="sec">عاوز إيه النهارده؟</div>
     <div class="big"><button class="pick" data-go="moto">${ICON.moto}<b>موتوسيكل</b><span>هاتلي حاجة أو وصّل حاجة</span></button>
     <button class="pick" data-go="car">${ICON.car}<b>عربية</b><span>زفة فرح أو مشوار خاص</span></button></div>
     ${S.history.length ? `<div class="sec">طلباتك اللي فاتت</div><div class="card" style="padding-block:6px">${S.history.map(t => `<div class="rl"><time>${new Date(t.done_at).toLocaleDateString('ar-EG-u-nu-latn', {day: 'numeric', month: 'short'})}</time><div class="w"><b>${esc(t.what || t.occasion || '')}</b><small>${esc(t.from_text)} ← ${esc(t.to_text)} · ${esc(t.driver?.name || '')}</small></div><div class="a">${money(cTot(t.price, t))}</div></div>`).join('')}</div>` : ''}`;
@@ -961,8 +1060,8 @@ function driver() {
   const me = S.me, q = S.cur;
   const lab = q && (q.kind === 'car' ? ['وصلت للعميل واتحركنا', 'الحجز خلص'] : q.mode === 'send' ? ['استلمت الحاجة', 'سلّمت الحاجة'] : ['اشتريت الطلب', 'وصّلت الطلب']);
   const nt = q && nowTxt(q), td = calc(S.today || []), ow = S.acct ? +S.acct.owed || 0 : 0;
-  return `${q ? '' : hero(me.vehicle_type === 'car' ? 'car' : 'moto')}<div class="card"><div class="dash ${me.online ? 'on' : ''}"><div class="st"><b>${me.online ? 'متاح للطلبات' : 'مش متاح'}</b><small>${me.online ? (S.push === 'on' ? 'هيجيلك إشعار بكل طلب جديد' : 'الطلبات بتوصلك وانت فاتح التطبيق') : 'افتح علشان تشوف الطلبات'} · ${stars(me.rating, me.rating_count)}</small></div><button class="tog" data-act="online" aria-pressed="${!!me.online}" aria-label="متاح"></button></div>
-  <div class="mini"><div><small>مشاوير اليوم</small><b>${td.n}</b></div><div><small>كسبك اليوم</small><b>${money(td.earn)}</b></div><div class="${ow >= 1 ? 'due' : ''}"><small>${ow <= -1 ? 'ليك عند وديها' : 'عليك لوديها'}</small><b>${money(Math.abs(ow))}</b></div></div></div>
+  return `${q ? '' : hero(me.vehicle_type === 'car' ? 'car' : 'moto') + statsBar('driver')}<div class="card"><div class="dash ${me.online ? 'on' : ''}"><div class="st"><b>${me.online ? 'متاح للطلبات' : 'مش متاح'}</b><small>${me.online ? (S.push === 'on' ? 'هيجيلك إشعار بكل طلب جديد' : 'الطلبات بتوصلك وانت فاتح التطبيق') : 'افتح علشان تشوف الطلبات'} · ${stars(me.rating, me.rating_count)}</small></div><button class="tog" data-act="online" aria-pressed="${!!me.online}" aria-label="متاح"></button></div>
+  <div class="mini"><div><small>مشاوير اليوم</small>${cnt(td.n, 'd-n')}</div><div><small>كسبك اليوم</small>${cnt(r2(td.earn), 'd-earn', 1)}</div><div class="${ow >= 1 ? 'due' : ''}"><small>${ow <= -1 ? 'ليك عند وديها' : 'عليك لوديها'}</small>${cnt(r2(Math.abs(ow)), 'd-owe', 1)}</div></div></div>
   ${lateBanner()}
   ${refundCards()}
   ${S.toRate && !q ? rateCard(S.toRate, 'العميل ' + (S.toRate.client?.name || '')) : ''}
@@ -1267,7 +1366,8 @@ function payAdminCards() {
   <p class="hint" style="text-align:start">كل سواق بيحوّل نسبتك مرة واحدة لما توصل ${money(+S.settings.min_settle || 50)} أو كل ${+S.settings.settle_days || 7} أيام. لو الميعاد عدّى ومابعتش تحويل، بيتوقف عن التقديم على الطلبات لوحده لحد ما يحوّل</p></div>`;
 }
 function admin() {
-  const tabs = [['pending', 'سواقين جداد (' + S.pending.length + ')'], ['live', 'الطلبات'], ['settle', 'الحساب اليومي'], ['drivers', 'السواقين'], ['people', 'العملاء والسواقين'], ['warn', 'الإنذارات'], ['settings', 'الإعدادات']];
+  const nfb = (S.fb || []).filter(x => x.status === 'new').length;
+  const tabs = [['pending', 'سواقين جداد (' + S.pending.length + ')'], ['live', 'الطلبات'], ['fb', 'الشكاوى' + (nfb ? ' (' + nfb + ')' : '')], ['settle', 'الحساب اليومي'], ['drivers', 'السواقين'], ['people', 'العملاء والسواقين'], ['warn', 'الإنذارات'], ['settings', 'الإعدادات']];
   let body = '';
   if (S.aTab === 'pending') body = S.pending.length ? S.pending.map(p => `<div class="card"><div class="row"><div class="av" style="flex:0 0 auto">${ini(p.name)}</div><div style="flex:4"><b>${esc(p.name)}</b> <span class="tag">${p.vehicle_type === 'car' ? 'عربية' : 'موتوسيكل'}</span><br><small style="color:var(--mute)">${esc(p.vehicle_desc)} · <a href="tel:${esc(p.phone)}" dir="ltr">${esc(p.phone)}</a> · <span dir="ltr">${esc(p.email)}</span></small>${pinfo(p.id)}</div></div>
     <div class="docs">${DOCS.map(([k, l]) => { const u = S.urls[(p.docs || {})[k]]; return `<figure>${u ? `<a href="${esc(u)}" target="_blank" rel="noopener"><div class="ph"><img src="${esc(u)}" alt="${l}"></div></a>` : `<div class="ph">${DOC}</div>`}${l}</figure>`; }).join('')}</div>
@@ -1275,6 +1375,7 @@ function admin() {
   if (S.aTab === 'live') body = liveTab();
   if (S.aTab === 'warn') body = warnTab();
   if (S.aTab === 'people') body = peopleTab();
+  if (S.aTab === 'fb') body = fbTab();
   if (S.aTab === 'settle') {
     const ids = [...new Set(S.dayTrips.map(t => t.driver_id))];
     const people = ids.map(id => ({d: S.drivers.find(x => x.id === id) || S.pending.find(x => x.id === id) || {id, name: 'سواق'}, trips: S.dayTrips.filter(t => t.driver_id === id)}));
@@ -1311,13 +1412,14 @@ function admin() {
   <div class="card"><h3>🚫 الكلام الممنوع</h3><p class="sub">أي حد يكتب كلمة من دول في أي خانة (اسم، عنوان، طلب، رسالة، تقييم) الموقع بيرفضها. البرنامج بيمسك كمان الكلمة لو اتكتبت بحروف مكررة أو بنقط بين الحروف</p>
     <div class="row"><input id="bword" value="${fv('bword')}" placeholder="اكتب كلمة أو جملة قصيرة"><button class="btn sm" data-act="add-word" style="flex:0 0 auto">إضافة</button></div>
     <details class="ns"><summary style="color:var(--mute)">اعرض الكلمات (${(S.badWords || []).length})</summary><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">${(S.badWords || []).map(w => `<span class="tag">${esc(w.word)} <button class="back" data-act="del-word" data-id="${esc(w.word)}" aria-label="شيل ${esc(w.word)}" style="padding:0 4px;min-height:0">✕</button></span>`).join('')}</div></details></div>`; }
-  return `${S.aTab === 'settle' ? '' : payNag()}${S.aTab === 'settings' ? '' : backupNag()}<div class="seg" style="margin-bottom:14px">${tabs.map(([k, l]) => `<button data-tab="${k}" aria-pressed="${S.aTab === k}">${l}</button>`).join('')}</div>${body}`;
+  return `${statsBar('admin')}${S.aTab === 'settle' ? '' : payNag()}${S.aTab === 'settings' ? '' : backupNag()}<div class="seg" style="margin-bottom:14px">${tabs.map(([k, l]) => `<button data-tab="${k}" aria-pressed="${S.aTab === k}">${l}</button>`).join('')}</div>${body}`;
 }
 
 // ---------- الأحداث ----------
 document.addEventListener('toggle', e => { if (e.target.id === 'ns') S.nsOpen = e.target.open; }, true);
 document.addEventListener('input', e => {
   const t = e.target; if (t.id && !t.dataset.file) S.f[t.id] = t.value;
+  if (t.id === 'fbtxt' && document.getElementById('fbn')) document.getElementById('fbn').textContent = t.value.length;
   if (t.dataset.sum && document.getElementById('stot')) document.getElementById('stot').textContent = money(stopsSum());
   if (t.dataset.kind && document.getElementById(t.id + '-out')) document.getElementById(t.id + '-out').innerHTML = payOut(+t.value || 0, setPcts(t.dataset.kind));
   if (t.dataset.bid) { const o = document.getElementById('net-' + t.dataset.bid), r = S.open.find(x => x.id === t.dataset.bid); if (o && r) o.innerHTML = netOut(+t.value || 0, r); }
@@ -1463,6 +1565,20 @@ async function act(a, d) {
     }
     case 'my': S.myPage = true; S.editMe = false; scrollTo(0, 0); await loadMy(); break;
     case 'my-close': S.myPage = false; S.editMe = false; scrollTo(0, 0); break;
+    case 'fb-open': S.fbPage = true; scrollTo(0, 0); await loadFb(); break;
+    case 'fb-close': S.fbPage = false; scrollTo(0, 0); break;
+    case 'fb-send': {
+      const t = val('fbtxt');
+      if (t.length < 3) return toast('اكتب رسالتك الأول');
+      const {error} = await sb.rpc('send_feedback', {p_kind: S.f.fbk === 'idea' ? 'idea' : 'complaint', p_body: t}); if (error) throw error;
+      delete S.f.fbtxt; await loadFb(); toast('وصلت للإدارة، شكراً ليك 🙏'); break;
+    }
+    case 'fb-reply': case 'fb-close-it': {
+      const r = a === 'fb-reply' ? val('fbr-' + d.id) : '';
+      if (a === 'fb-reply' && !r) return toast('اكتب الرد الأول');
+      const {error} = await sb.rpc('reply_feedback', {p_id: +d.id, p_reply: r}); if (error) throw error;
+      delete S.f['fbr-' + d.id]; await loadFb(); toast(a === 'fb-reply' ? 'الرد اتبعت' : 'اتقفلت'); break;
+    }
     case 'edit-me': S.editMe = true; ['name', 'phone', 'bdate', 'area', 'marital', 'jobt', 'gender', 'job'].forEach(k => delete S.f[k]); scrollTo(0, 0); break;
     case 'edit-cancel': S.editMe = false; scrollTo(0, 0); break;
     case 'dep-refund': {
@@ -1653,6 +1769,8 @@ document.addEventListener('click', async e => {
   if (d.job) { S.f.job = d.job; render(); return; }
   if (d.star) { S.f.stars = +d.star; render(); return; }
   if (d.pf) { S.pFilter = d.pf; render(); return; }
+  if (d.fbk) { S.f.fbk = d.fbk; render(); return; }
+  if (d.fbf) { S.fbF = d.fbf; render(); return; }
   if (d.vf) { S.vFilter = d.vf; render(); return; }
   if (d.dpay) { S.f.dpay = d.dpay; render(); return; }
   if (d.cpayx) { S.f.cpayx = d.cpayx; render(); return; }

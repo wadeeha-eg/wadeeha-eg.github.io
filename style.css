@@ -443,3 +443,33 @@ details.more[open] summary::before{content:"▴ ";}
 .hero-wrap.short{height:auto;margin-bottom:6px}.hero-wrap.short .hero{position:relative;top:0!important}.hero{cursor:pointer;-webkit-tap-highlight-color:transparent}.hero-wrap.short .hint2{display:none}
 
 .hgreet{margin:4px 2px 12px}.hgreet b{display:block;font-size:var(--fs-xl);font-weight:700;color:var(--brand);line-height:1.35}.hgreet span{display:block;font-size:var(--fs-sm);color:var(--mute);margin-top:2px}
+
+/* ============ عداد الأرقام ============ */
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0 14px}
+.stt{background:var(--card);border-radius:14px;box-shadow:var(--shadow);padding:12px 6px 10px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:2px;position:relative;overflow:hidden}
+.stt::after{content:"";position:absolute;inset-inline:22%;bottom:0;height:3px;border-radius:3px 3px 0 0;background:var(--main);opacity:.85}
+.stt .si{width:38px;height:38px;border-radius:12px;background:var(--sand);display:grid;place-items:center;font-size:19px;margin-bottom:4px}
+.stt .cnt{font-size:var(--fs-3xl);font-weight:800;color:var(--brand);line-height:1.1;font-variant-numeric:tabular-nums;direction:ltr}
+.stt small{font-size:var(--fs-xs);color:var(--mute);font-weight:500}
+.cnt.pop{animation:cpop .45s ease-out;display:inline-block}
+@keyframes cpop{40%{transform:scale(1.18);color:var(--main)}}
+main.wide>.stats{max-width:560px}
+/* زرار الوضع الليلي والنهاري */
+.thm{flex:none;width:38px;height:38px;border-radius:50%;border:1px solid #ffffff33;background:#ffffff14;color:#fff;font-size:18px;line-height:1;display:grid;place-items:center;cursor:pointer;padding:0;margin-inline-start:auto}
+.thm:hover{background:#ffffff26}
+.top .who-me{margin-inline-start:8px}
+/* ============ شكاوى ومقترحات ============ */
+.fbtile{display:flex;align-items:center;gap:12px;width:100%;text-align:start;background:var(--card);border:1.5px solid color-mix(in srgb,var(--main) 35%,transparent);border-radius:16px;padding:14px;box-shadow:var(--shadow);cursor:pointer;color:var(--ink);font:inherit;margin-bottom:14px}
+.fbtile .fi{width:46px;height:46px;border-radius:14px;background:var(--sand);display:grid;place-items:center;font-size:24px;flex:none}
+.fbtile b{display:block;font-size:var(--fs-lg);color:var(--brand)}
+.fbtile small{display:block;color:var(--mute);font-size:var(--fs-sm);line-height:1.6}
+.fbtile i{margin-inline-start:auto;font-style:normal;font-size:26px;color:var(--main)}
+.fbm-h{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.fbm-h small{color:var(--mute);font-size:var(--fs-xs)}
+.fbm-b{margin:8px 0 0;white-space:pre-wrap;overflow-wrap:break-word;line-height:1.8}
+.fbr{margin-top:10px;background:var(--soft);border-inline-start:3px solid var(--main);border-radius:10px;padding:8px 12px}
+.fbr b{font-size:var(--fs-sm);color:var(--brand)}
+.fbr p{margin:4px 0;white-space:pre-wrap;overflow-wrap:break-word}
+.fbr small{color:var(--mute);font-size:var(--fs-xs)}
+.fbm textarea{margin-top:10px}
+.mini .cnt{display:block}
