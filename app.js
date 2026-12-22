@@ -584,8 +584,8 @@ const L_BOX = `<ellipse cx="60" cy="74" rx="42" ry="4" fill="#00000022"/><path d
 const isLand = () => !S.me && S.auth === 'email' && !S.picked && !getSaved();
 // مثال تفاعلي: الزائر يختار نوع الطلب ويشوف العروض بتيجي إزاي. كله مثال ومكتوب عليه كده
 const DEMO = {
-  bring: {t: 'هاتلي حاجة', what: '2 كيلو طماطم وعلبة دوا', from: 'سوق الخضار', to: 'البيت', v: 'سواق موتوسيكل', o: [15, 20, 25]},
-  send: {t: 'وصّل حاجة', what: 'شنطة هدوم', from: 'البيت', to: 'شارع المحطة', v: 'سواق موتوسيكل', o: [15, 18, 25]},
+  bring: {t: 'هاتلي حاجة', what: '2 كيلو طماطم وعلبة دوا', from: 'سوق الخضار', to: 'البيت', v: 'سواق موتوسيكل', o: [25, 30, 35]},
+  send: {t: 'وصّل حاجة', what: 'شنطة هدوم', from: 'البيت', to: 'شارع المحطة', v: 'سواق موتوسيكل', o: [25, 28, 35]},
   car: {t: 'احجز عربية', what: 'زفة فرح يوم الخميس', from: 'البيت', to: 'قاعة الفرح', v: 'سواق عربية', o: [350, 400, 450]}
 };
 function demoBox() {
@@ -1238,7 +1238,7 @@ function payBox2(r) {
 // خانة السعر اللي العميل مقدّره، وجنبها المفروض يدفع كام بعد نسبة وديها
 function priceField(id, kind, label) {
   const f = setPcts(kind), v = +S.f[id] || 0;
-  return `<label for="${id}">${label}</label><div class="pf"><input id="${id}" type="number" inputmode="decimal" min="${minP()}" step="0.5" value="${fv(id)}" placeholder="مثلاً 15" data-kind="${kind}"><div class="pay-out" id="${id}-out">${payOut(v, f)}</div></div>
+  return `<label for="${id}">${label}</label><div class="pf"><input id="${id}" type="number" inputmode="decimal" min="${minP()}" step="0.5" value="${fv(id)}" placeholder="مثلاً ${Math.max(15, minP())}" data-kind="${kind}"><div class="pay-out" id="${id}-out">${payOut(v, f)}</div></div>
   <p class="hint" style="text-align:start">${f.c ? `وديها بتضيف ${pctTxt(f.c)} على السعر ده. ` : ''}السواقين يقدروا يوافقوا على سعرك أو يبعتولك سعر تاني. أقل سعر ${money(minP())}</p>`;
 }
 const payOut = (v, f) => v > 0 ? `المفروض تدفع<b>${money(cTot(v, {c_pct: f.c, d_pct: f.d}))}</b>` : `المفروض تدفع<b>—</b>`;
@@ -1391,17 +1391,21 @@ function jobCard(r) {
     ${S.myOffers[r.id] ? offerBox(r) : bidBox(r)}</div>`;
 }
 // السعر المختار: اللي داس عليه أو كتبه، ولو مااختارش يبقى سعر العميل
-const bidVal = r => { const v = S.f['bid-' + r.id]; return v == null || v === '' ? (S.f['bo-' + r.id] ? 0 : +r.client_price || 0) : r2(v); };
-const bidLbl = (p, r) => !(p > 0) ? (S.f['bo-' + r.id] || (!+r.client_price && r.kind === 'car') ? 'اكتب سعرك الأول' : 'اختار سعرك الأول') : p === +r.client_price ? `موافق على سعر العميل: ${money(p)}` : `ابعت سعري: ${money(p)}`;
+// سعر العميل بيتعرض للموافقة بس لو مش أقل من أقل سعر
+const okCp = r => +r.client_price >= minP() ? +r.client_price : 0;
+const cutTxt = (p, r) => { const f = fees(r); return !f.d || (p > 0 && dNet(p, r) >= p) ? 'من غير أي خصم' : `بعد نسبة وديها ${pctTxt(f.d)}`; };
+const bidVal = r => { const v = S.f['bid-' + r.id]; return v == null || v === '' ? (S.f['bo-' + r.id] ? 0 : okCp(r)) : r2(v); };
+const bidLbl = (p, r) => !(p > 0) ? (S.f['bo-' + r.id] || (!okCp(r) && r.kind === 'car') ? 'اكتب سعرك الأول' : 'اختار سعرك الأول') : p === +r.client_price ? `موافق على سعر العميل: ${money(p)}` : `ابعت سعري: ${money(p)}`;
 function bidBox(r) {
   const stop = S.me.blocked ? 'حسابك موقوف، كلّم الإدارة' : refundOwed() ? 'رجّع المقدم للعميل الأول علشان تقدر تقدّم' : isLate() ? 'حوّل اللي عليك لوديها الأول علشان تقدر تقدّم' : !isLater(r) && drvBusy() ? 'خلّص مشوارك الحالي الأول علشان تقدر تقدّم' : '';
   if (stop) return `<p class="tag bad" style="margin-top:8px">${stop}</p>`;
-  const f = fees(r), id = esc(r.id), cp = +r.client_price || 0, p = bidVal(r);
-  const opts = cp ? [0, ...(cp >= 200 ? [25, 50, 100] : [5, 10, 15])].map(s => r2(cp + s)) : r.kind === 'car' ? [] : [15, 20, 25, 30].filter(v => v >= minP());
+  const id = esc(r.id), cp = okCp(r), low = +r.client_price > 0 && !cp, p = bidVal(r);
+  const opts = cp ? [0, ...(cp >= 200 ? [25, 50, 100] : [5, 10, 15])].map(s => r2(cp + s)) : r.kind === 'car' ? [] : [0, 5, 10, 15].map(s => r2(Math.max(15, minP()) + s));
   const own = S.f['bo-' + r.id] || !opts.length;
   return `<div class="bb" id="bb-${id}">
-    <div class="jm"><div><small>صافي ليك</small><b class="jnet">${p > 0 ? money(dNet(p, r)) : '—'}</b><small>${f.d ? `بعد نسبة وديها ${pctTxt(f.d)}` : 'من غير أي خصم'}</small></div>
+    <div class="jm"><div><small>صافي ليك</small><b class="jnet">${p > 0 ? money(dNet(p, r)) : '—'}</b><small class="jcut">${cutTxt(p, r)}</small></div>
     ${hasGoods(r) ? `<div class="g"><small>${r.need_deposit ? 'تمن الحاجات' : 'هتدفع من معاك'}</small><b>${money(goods(r))}</b><small>${r.need_deposit ? 'العميل هيحوّلك مقدم قبل ما تشتري' : 'تقريباً، وترجعلك مع أجرتك'}</small></div>` : ''}</div>
+    ${low ? `<p class="note">العميل عارض ${money(r.client_price)}، وأقل سعر للتوصيلة ${money(minP())}. ابعت سعرك وهو يقرر</p>` : ''}
     ${opts.length ? `<div class="chips" role="group" aria-label="سعر التوصيل">${opts.map((v, i) => `<button data-act="bid-set" data-id="${id}" data-p="${v}" aria-pressed="${!own && v === p}"><b>${money(v)}</b>${cp ? `<small>${i ? '+' + r2(v - cp) : 'سعر العميل'}</small>` : ''}</button>`).join('')}</div>` : ''}
     ${own ? `<label for="bid-${id}">سعرك للتوصيل</label><input id="bid-${id}" data-bid="${id}" type="number" inputmode="decimal" step="0.5" min="${minP()}" placeholder="أقل سعر ${money(minP())}" value="${fv('bid-' + r.id)}">` : ''}
     <button class="btn jgo" data-act="bid" data-id="${id}" data-p="${p > 0 ? p : ''}">${bidLbl(p, r)}</button>
@@ -1411,7 +1415,7 @@ function bidBox(r) {
 function bidSync(id) {
   const box = document.getElementById('bb-' + id), r = (S.open || []).find(x => x.id === id); if (!box || !r) return;
   const p = bidVal(r), go = box.querySelector('.jgo');
-  box.querySelector('.jnet').textContent = p > 0 ? money(dNet(p, r)) : '—';
+  box.querySelector('.jnet').textContent = p > 0 ? money(dNet(p, r)) : '—'; box.querySelector('.jcut').textContent = cutTxt(p, r);
   go.dataset.p = p > 0 ? p : ''; go.textContent = bidLbl(p, r);
 }
 function driver() {
