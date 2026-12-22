@@ -841,3 +841,6 @@ main.land{max-width:none;padding:0}
 .dpk button{min-height:84px;gap:4px}.dpk button>span{display:flex;justify-content:space-between;gap:12px}.dpk b{font-weight:700}.dpk b+b{color:var(--ok);white-space:nowrap}
 .dep>.back{margin-bottom:4px}
 .dwhat{margin:0 0 12px;padding:12px 14px;border-radius:12px;background:var(--soft);border-inline-start:5px solid var(--main)}.dwhat.all{border-color:var(--ok)}.dwhat b{display:block;font-weight:700;font-size:var(--fs-lg)}.dwhat small{color:var(--mute)}
+
+/* العميل مردّش: الحاجات فين */
+.nsk button{min-height:64px}
