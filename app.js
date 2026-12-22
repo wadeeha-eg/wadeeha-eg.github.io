@@ -656,7 +656,7 @@ function getSaved() {
 async function quickIn(s) {
   const {data, error} = await sb.auth.refreshSession({refresh_token: s.rt});
   localStorage.removeItem(SAVED);
-  if (error || !data.session) { console.error(error); S.f.email = s.email; toast('محتاجين كود جديد المرة دي، دوس «ابعتلي كود الدخول»'); return false; }
+  if (error || !data.session) { console.error(error); S.f.email = s.email; S.picked = true; toast('محتاجين كود جديد المرة دي، دوس «ابعتلي كود الدخول»'); return false; }
   await start(); return true;
 }
 // أول خطوة: داخل عميل ولا سواق (وسواق موتوسيكل ولا عربية)، وبيتحفظ على الجهاز لحد ما يخلّص التسجيل
@@ -676,7 +676,7 @@ const L_MOTO = `<ellipse cx="98" cy="111" rx="78" ry="5" fill="#00000038"/>
 const L_BAG = `<ellipse cx="60" cy="74" rx="40" ry="4" fill="#00000022"/><path d="M40 26Q34 8 46 10 52 12 50 26Z" fill="#3f9a5f"/><path d="M50 26Q50 2 60 6 68 10 60 26Z" fill="#5fb87c"/><circle cx="75" cy="20" r="11" fill="#d8392b"/><path d="M75 10l-5-3M75 10l5-4" stroke="#3f9a5f" stroke-width="3" stroke-linecap="round"/><path d="M30 24H90L86 74H34Z" fill="#e2580c"/><path d="M30 24H90L89 34H31Z" fill="#b8460a"/><path d="M48 44Q60 60 72 44" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round"/>`;
 const L_BOX = `<ellipse cx="60" cy="74" rx="42" ry="4" fill="#00000022"/><path d="M24 26H96V74H24Z" fill="#d9a066"/><path d="M24 26 34 10H86L96 26Z" fill="#eabf8b"/><path d="M52 10H68L70 26V44L60 38 50 44V26Z" fill="#2f74b5"/><path d="M76 60H88M80 66H88" stroke="#8a5c2c" stroke-width="3" stroke-linecap="round"/>`;
 // ---------- صفحة الزوار: أول حاجة يشوفها اللي لسه مسجلش ----------
-const isLand = () => !S.me && S.auth === 'email' && !S.picked && !getSaved();
+const isLand = () => !S.me && S.auth === 'email' && !S.picked;
 // مثال تفاعلي: الزائر يختار نوع الطلب ويشوف العروض بتيجي إزاي. كله مثال ومكتوب عليه كده
 const DEMO = {
   bring: {t: 'هاتلي حاجة', what: '2 كيلو طماطم وعلبة دوا', from: 'سوق الخضار', to: 'البيت', v: 'سواق موتوسيكل', o: [25, 30, 35]},
@@ -710,14 +710,14 @@ function lRate(k) {
     <small aria-live="polite">${n ? `قيّمت ${who} ${n} من 5` : 'جرّب، دوس على النجوم'}</small><p>${s}</p></div>`;
 }
 function landing() {
-  const wa = 'https://wa.me/' + intl(S.settings.vf_number || '01065823150');
+  const wa = 'https://wa.me/' + intl(S.settings.vf_number || '01065823150'), sv = getSaved(), nm = sv?.name ? ' يا ' + esc(sv.name.split(' ')[0]) : '';
   const svc = (go, art, vb, t, s, cta) => `<li><svg viewBox="${vb}" aria-hidden="true">${art}</svg><div><h3>${t}</h3><p>${s}</p></div><button data-pick="${go}">${cta}</button></li>`;
   const faq = (q, a) => `<details><summary>${q}</summary><p>${a}</p></details>`;
   return `<section class="l-hero"><div class="l-in">
-      <div class="l-copy"><h2>اطلب اللي عاوزه، واختار السعر اللي يعجبك</h2>
+      <div class="l-copy">${sv ? `<div class="l-hi"><b>أهلاً تاني${nm} 👋</b><button class="l-main" data-act="quick-in">ادخل على طول</button></div>` : ''}<h2>اطلب اللي عاوزه، واختار السعر اللي يعجبك</h2>
         <p>موتوسيكلات وعربيات في بني مزار. اكتب طلبك، والسواقين يبعتولك أسعارهم، وانت اللي تختار</p>
         <div class="l-cta"><button class="l-main" data-pick="client">اطلب دلوقتي</button><button class="l-ghost" data-lgo="l-drv">اشتغل سواق</button></div>
-        <button class="l-link" data-act="have-acc">عندي حساب، دخّلني</button></div>
+        <button class="l-link" data-act="have-acc">${sv ? 'ادخل بحساب تاني' : 'عندي حساب، دخّلني'}</button></div>
       ${demoBox()}</div></section>
     <section class="l-sec"><div class="l-in"><h2>وديها بتعملك إيه؟</h2>
       <ul class="l-svc">
@@ -761,7 +761,7 @@ function login() {
   const chip = pk && S.auth === 'email' ? `<div class="pickchip"><span>داخل كـ <b>${PICKS[pk][0]} ${PICKS[pk][1]}</b></span><button class="back" data-act="repick">غيّر</button></div>` : '';
   const quick = sv ? `<div class="card push center"><b>أهلاً تاني${sv.name ? ' يا ' + esc(sv.name.split(' ')[0]) : ''} 👋</b><p class="sub" dir="ltr">${esc(sv.email)}</p>
     <button class="btn" data-act="quick-in">ادخل على طول</button><button class="back" data-act="forget" style="margin-top:8px">مش انت؟ ادخل بحساب تاني</button></div>` : '';
-  if (S.auth === 'email') return (sv ? '' : '<button class="back" data-act="land">→ رجوع للرئيسية</button>') + quick + chip + `<div class="card"><h2>${pk ? 'سجّل دخولك' : 'أهلاً بيك في وديها'}</h2><p class="sub">اكتب إيميلك وهنبعتلك كود تدخل بيه، من غير باسورد. أول مرة بس، وبعد كده هتفضل داخل على طول</p>
+  if (S.auth === 'email') return '<button class="back" data-act="land">→ رجوع للرئيسية</button>' + quick + chip + `<div class="card"><h2>${pk ? 'سجّل دخولك' : 'أهلاً بيك في وديها'}</h2><p class="sub">اكتب إيميلك وهنبعتلك كود تدخل بيه، من غير باسورد. أول مرة بس، وبعد كده هتفضل داخل على طول</p>
     <label for="email">الإيميل</label><input id="email" type="email" dir="ltr" autocomplete="email" value="${fv('email')}" placeholder="name@gmail.com">
     <button class="btn" data-act="send-code">ابعتلي كود الدخول</button>
     ${CFG.google ? `<div class="or"><span>أو</span></div><button class="btn google" data-act="google"><svg viewBox="0 0 48 48" width="22" height="22" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg> ادخل بحساب جوجل</button><p class="hint">لو جوجل طلب باسورد ومش فاكره، ارجع واستخدم كود الإيميل، هيوصلك على Gmail</p>` : ''}</div>`;
@@ -2186,11 +2186,11 @@ async function act(a, d) {
         sb.auth.stopAutoRefresh();
         localStorage.setItem(SAVED, JSON.stringify({email: session.user.email, name: me?.name || '', rt: session.refresh_token, at: Date.now()}));
         Object.keys(localStorage).filter(k => /^sb-.*-auth-token/.test(k)).forEach(k => localStorage.removeItem(k));
-        location.reload(); return;
+        scrollTo(0, 0); location.reload(); return;
       }
     }
     // لو مفيش جلسة نكمّل خروج عادي
-    case 'logout-full': await sb.auth.signOut(); S.me = null; S.auth = 'email'; S.cur = null; if (ch) sb.removeChannel(ch); break;
+    case 'logout-full': await sb.auth.signOut(); S.me = null; S.auth = 'email'; S.picked = false; S.cur = null; if (ch) sb.removeChannel(ch); break;
     case 'reload': await loadMe(); await loadRole(); break;
     case 'save-profile': {
       const join = !S.editMe && (S.cView === 'join' || S.f.join === 'driver');
@@ -2637,7 +2637,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && S.
 setInterval(() => { const a = document.activeElement; if (S.me && !document.hidden && !(a && /INPUT|TEXTAREA|SELECT/.test(a.tagName))) refresh(); }, 60000);
 // الدخول باللينك اللي في الإيميل (أو من تابة تانية)
 sb.auth.onAuthStateChange(ev => {
-  if (ev === 'SIGNED_OUT') { S.me = null; delete S.dm; delete S.hist; S.dTab = 'jobs'; render(); }
+  if (ev === 'SIGNED_OUT') { S.me = null; S.picked = false; delete S.dm; delete S.hist; S.dTab = 'jobs'; render(); }
   if (ev === 'SIGNED_IN' && !S.me) setTimeout(start, 0);
 });
 // ---------- تنزيل وديها كتطبيق على الموبايل ----------
