@@ -1412,17 +1412,18 @@ const XT = {id: 'الكود', created_at: 'اتعمل', updated_at: 'اتعدل'
   kind: 'نوع الطلب', mode: 'الطريقة', what: 'الطلب', from_text: 'من', to_text: 'إلى', price: 'السعر', pay: 'الدفع', paid: 'اتدفع', status: 'الحالة', stage: 'المرحلة',
   client_price: 'سعر العميل المقترح', c_total: 'العميل دفع', d_net: 'السواق خد', c_pct: 'نسبة العميل %', d_pct: 'نسبة السواق %', fee_pct: 'نسبة الموقع %', fee: 'العمولة', done_at: 'خلص', accepted_at: 'اتقبل', vf_ref: 'رقم عملية فودافون', closed_by: 'اتقفل بواسطة', no_show: 'العميل مردّش',
   client: 'العميل', driver: 'السواق', day: 'اليوم', trips: 'عدد المشاوير', total: 'الإجمالي', cash: 'كاش', vf: 'فودافون كاش', net: 'الصافي',
-  stars: 'النجوم', comment: 'التعليق', from: 'من مين', to: 'لمين', request_id: 'كود المشوار', text: 'الرسالة', author: 'كاتبها', added_at: 'اتضافت', word: 'الكلمة'};
+  stars: 'النجوم', comment: 'التعليق', from: 'من مين', to: 'لمين', request_id: 'كود المشوار', text: 'الرسالة', author: 'كاتبها', added_at: 'اتضافت', word: 'الكلمة',
+  dir: 'الاتجاه', amount: 'المبلغ', ref: 'رقم العملية', note: 'ملاحظة', answered_at: 'اترد عليه', body: 'الكلام', reply: 'رد الإدارة', replied_at: 'وقت الرد', user: 'صاحبها'};
 const xval = v => v === true ? 'آه' : v === false ? 'لأ' : v && typeof v === 'object' ? JSON.stringify(v)
-  : typeof v === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d/.test(v) ? new Date(v).toLocaleString('en-GB', {hour12: false}).replace(',', '') : typeof v === 'string' && v !== '' && !isNaN(v) && v.length < 12 ? +v : v;
+  : typeof v === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d/.test(v) ? new Date(v).toLocaleString('en-GB', {hour12: false}).replace(',', '') : typeof v === 'string' && v !== '' && !isNaN(v) && v.length < 12 && !/^\s*[+0]\d/.test(v) ? +v : v;
 function toRows(list, cols) {
   const keys = cols || [...new Set(list.flatMap(o => Object.keys(o)))];
   return [keys.map(k => XT[k] || k), ...list.map(o => keys.map(k => xval(o[k])))];
 }
 async function backup(kind) {
   toast('بجهّز النسخة… استنى ثواني');
-  const names = ['profiles', 'person', 'requests', 'offers', 'updates', 'ratings', 'settlements', 'settings', 'bad_words'];
-  const order = {person: 'id', settings: 'id', bad_words: 'word'};
+  const names = ['profiles', 'person', 'requests', 'offers', 'updates', 'ratings', 'settlements', 'payouts', 'feedback', 'settings', 'bad_words', 'ok_words'];
+  const order = {person: 'id', settings: 'id', bad_words: 'word', ok_words: 'word'};
   const D = {}, failed = [];
   for (const t of names) { try { D[t] = await fetchAll(t, order[t] || 'created_at'); } catch (e) { console.error(t, e); failed.push(t); D[t] = []; } }
   await addContacts(D.profiles);
@@ -1446,7 +1447,9 @@ async function backup(kind) {
       {name: 'التقفيلات', rows: toRows(D.settlements.map(s => Object.assign({driver: nm(s.driver_id)}, s, {driver_id: undefined})).map(o => { delete o.driver_id; return o; }))},
       {name: 'التقييمات', rows: toRows(D.ratings.map(x => ({created_at: x.created_at, from: nm(x.from_id), to: nm(x.to_id), stars: x.stars, comment: x.comment, request_id: x.request_id})))},
       {name: 'العروض', rows: toRows(D.offers.map(o => ({created_at: o.created_at, driver: nm(o.driver_id), price: o.price, request_id: o.request_id})))},
-      {name: 'الرسايل', rows: toRows(D.updates.map(u => ({created_at: u.created_at, author: nm(u.author_id), text: u.text, request_id: u.request_id})))}
+      {name: 'الرسايل', rows: toRows(D.updates.map(u => ({created_at: u.created_at, author: nm(u.author_id), text: u.text, request_id: u.request_id})))},
+      {name: 'تحويلات السواقين', rows: toRows(D.payouts.map(x => ({created_at: x.created_at, driver: nm(x.driver_id), dir: x.dir === 'to_admin' ? 'من السواق لوديها' : 'من وديها للسواق', amount: x.amount, ref: x.ref, status: {sent: 'مستني رد', ok: 'اتأكد', rejected: 'اترفض'}[x.status] || x.status, day: x.day, answered_at: x.answered_at, note: x.note})))},
+      {name: 'الشكاوى والاقتراحات', rows: toRows(D.feedback.map(x => ({created_at: x.created_at, user: nm(x.user_id), kind: x.kind === 'complaint' ? 'شكوى' : 'اقتراح', body: x.body, status: x.status === 'done' ? 'اترد عليها' : 'جديدة', reply: x.reply, replied_at: x.replied_at})))}
     ]);
     file = `wadeeha-${stamp}.xlsx`;
   }
@@ -1517,7 +1520,7 @@ function admin() {
     <div class="row"><div><label for="pms">السواق يحوّل لما اللي عليه يوصل (جنيه)</label><input id="pms" type="number" min="1" value="${fv('pms', S.settings.min_settle ?? 50)}"></div><div><label for="psd">أو كل كام يوم</label><input id="psd" type="number" min="1" max="30" value="${fv('psd', S.settings.settle_days ?? 7)}"></div></div>
     <div class="row"><div><label for="pmp">أقل سعر للتوصيل (جنيه)</label><input id="pmp" type="number" min="1" value="${fv('pmp', S.settings.min_price ?? 5)}"></div><div><label for="pvfee">مصاريف تحويل فودافون كاش (بتتخصم من رد المقدم)</label><input id="pvfee" type="number" min="0" step="0.5" value="${fv('pvfee', S.settings.vf_fee ?? 1)}"></div></div>
     <button class="btn" data-act="save-set">حفظ</button></div>
-  <div class="card"><h3>💾 نسخة احتياطية</h3><p class="sub">نزّل كل بيانات الموقع على جهازك: المشاوير، السواقين والعملاء بأرقامهم، التقفيلات، التقييمات والرسايل. اعملها مرة كل أسبوع وخلّيها في مكان أمان (فلاشة أو Google Drive)، لأن فيها أرقام وبيانات الناس</p>
+  <div class="card"><h3>💾 نسخة احتياطية</h3><p class="sub">نزّل كل بيانات الموقع على جهازك: المشاوير، السواقين والعملاء بأرقامهم، التقفيلات، تحويلات السواقين، التقييمات، الرسايل والشكاوى. الصور مش بتنزل معاها. اعملها مرة كل أسبوع وخلّيها في مكان أمان (فلاشة أو Google Drive)، لأن فيها أرقام وبيانات الناس</p>
     <p class="hint" style="text-align:start">${backupDays() === null ? 'لسه ما نزّلتش أي نسخة من الجهاز ده' : backupDays() === 0 ? 'آخر نسخة: النهارده ✅' : `آخر نسخة: من ${backupDays()} يوم`}</p>
     <button class="btn" data-act="backup" data-how="xlsx">📊 نزّل ملف Excel</button>
     <button class="btn alt" data-act="backup" data-how="json">🗄️ نزّل نسخة كاملة (للاسترجاع)</button>
