@@ -477,3 +477,29 @@ main.wide>.stats{max-width:560px}
 .top .home{display:flex;align-items:center;gap:inherit;color:inherit;text-decoration:none;min-width:0;border-radius:12px;-webkit-tap-highlight-color:transparent}
 .top .home:focus-visible{outline:2px solid #ff8a3d;outline-offset:4px}
 .top .home:active{opacity:.8}
+
+/* ============ اللوجو الجديد ============ */
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+/* في الهيدر: اللوجو بألوان الموقع (أبيض وبرتقالي) على الكحلي، من غير خلفية */
+.top .home .logo{display:block;height:50px;width:auto}
+@media(max-width:480px){.top .home .logo{height:42px}}
+/* شاشة الافتتاح: اللوجو الكامل بالجملة، من غير خلفية */
+#splash .blogo{display:inline-block;margin-bottom:14px;filter:drop-shadow(0 6px 18px #0005)}
+#splash .blogo img{display:block;width:min(260px,66vw);height:auto}
+.top .home .lg{position:relative;display:block}
+
+/* السلوجن تحت اللوجو في الهيدر */
+.top .home{flex-direction:column;align-items:center;gap:3px}
+.top .home .slg{font-size:11px;font-weight:500;color:#ffb37f;line-height:1;white-space:nowrap;letter-spacing:.2px}
+@media(max-width:480px){.top .home .logo{height:36px}.top .home .slg{font-size:10px}}
+
+/* أيقونة «و» المتحركة جنب السيكشنات */
+.guide{position:fixed;top:0;left:0;z-index:40;width:30px;height:30px;pointer-events:none;opacity:0;
+  transform:translate(var(--x,0),var(--y,0));transition:transform .55s cubic-bezier(.3,1.35,.5,1),opacity .3s;
+  filter:drop-shadow(0 2px 4px #0003)}
+.guide.on{opacity:1}
+.guide.hop{animation:gHop .55s ease}
+@keyframes gHop{0%{rotate:0deg}40%{rotate:-18deg}100%{rotate:0deg}}
+@media(min-width:700px){.guide{width:34px;height:34px}}
+@media (prefers-reduced-motion:reduce){.guide{transition:opacity .3s}.guide.hop{animation:none}}
+@media print{.guide{display:none}}

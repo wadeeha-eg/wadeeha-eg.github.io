@@ -345,7 +345,7 @@ async function goHome() {
   }
   render(); scrollTo({top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'});
 }
-$('#goHome')?.addEventListener('click', e => { e.preventDefault(); goHome(); });
+document.querySelectorAll('.js-home').forEach(a => a.addEventListener('click', e => { e.preventDefault(); goHome(); }));
 // ---------- الوضع الليلي والنهاري ----------
 // لو محدش اختار، بيمشي على إعداد الموبايل. والاختيار بيتحفظ على الموبايل
 const THEME = 'wadeeha-theme';
@@ -1834,4 +1834,49 @@ if ('serviceWorker' in navigator) addEventListener('load', () => navigator.servi
   if (ios) show('دوس على زرار المشاركة <b style="display:inline">⬆</b> تحت، وبعدين «إضافة إلى الشاشة الرئيسية»');
 })();
 start();
+})();
+
+/* أيقونة «و» الصغيرة: بتمشي جنب الصفحة مع السكرول، وكل ما تقف قدام سيكشن تشاور عليه زي السهم، مرة من اليمين ومرة من الشمال */
+(() => {
+  const g = document.createElement('img');
+  g.src = 'mark-head.png'; g.alt = ''; g.className = 'guide'; g.setAttribute('aria-hidden', 'true');
+  document.body.appendChild(g);
+  let raf = 0, last = '';
+  const place = () => {
+    raf = 0;
+    const app = document.getElementById('app');
+    const secs = app ? [...app.children].filter(e => !e.classList.contains('hero-wrap') && e.offsetHeight >= 80) : [];
+    if (document.getElementById('splash') || !secs.length) { g.classList.remove('on'); return; }
+    const vh = innerHeight, mid = vh * 0.4;
+    let best = 0, bd = Infinity;
+    secs.forEach((e, i) => { const r = e.getBoundingClientRect(); const d = r.top <= mid && r.bottom >= mid ? 0 : Math.min(Math.abs(r.top - mid), Math.abs(r.bottom - mid)); if (d < bd) { bd = d; best = i; } });
+    const r = secs[best].getBoundingClientRect(), right = best % 2 === 0, s = g.offsetWidth || 30;
+    // بتقف عند أول السيكشن (وتفضل جوه الشاشة)، ونصها برة الكارت ونصها عليه
+    const hb = document.querySelector('.top')?.getBoundingClientRect().bottom || 0, top0 = Math.max(12, hb + 8);
+    const y = Math.max(top0, Math.min(vh - s - 70, r.top + 14));
+    const x = right ? r.right - s * 0.55 : r.left - s * 0.45;
+    const key = best + (right ? 'r' : 'l');
+    if (key !== last) { g.classList.remove('hop'); void g.offsetWidth; g.classList.add('hop'); last = key; }
+    g.style.setProperty('--x', Math.round(Math.max(6, Math.min(innerWidth - s - 6, x))) + 'px');
+    g.style.setProperty('--y', Math.round(y) + 'px');
+    // لون الأيقونة حسب اللي تحتها: فوق الغامق فاتحة، وفوق الفاتح غامقة (ومن غير ما تتقلب)
+    const cx = Math.max(6, Math.min(innerWidth - s - 6, x)) + s / 2, cy = y + s / 2;
+    let el = document.elementFromPoint(cx, cy), lum = 1;
+    while (el) {
+      const m = getComputedStyle(el).backgroundColor.match(/[\d.]+/g);
+      if (m && (m[3] === undefined || +m[3] > 0.5)) { lum = (0.299 * m[0] + 0.587 * m[1] + 0.114 * m[2]) / 255; break; }
+      el = el.parentElement;
+    }
+    if (!el) lum = matchMedia('(prefers-color-scheme: dark)').matches && document.documentElement.style.colorScheme !== 'light' ? 0 : 1;
+    const want = lum < 0.5 ? 'mark-head.png' : 'mark-head-dark.png';
+    if (!g.src.endsWith(want)) g.src = want;
+    g.classList.add('on');
+  };
+  const go = () => { if (!raf) raf = requestAnimationFrame(place); };
+  addEventListener('scroll', go, {passive: true});
+  addEventListener('resize', go);
+  new MutationObserver(go).observe(document.body, {childList: true, subtree: true});
+  new MutationObserver(() => setTimeout(go, 50)).observe(document.documentElement, {attributes: true, attributeFilter: ['style']}); // لما الوضع الليلي يتغير
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', go);
+  go();
 })();
