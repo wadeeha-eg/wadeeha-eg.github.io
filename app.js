@@ -185,9 +185,11 @@ async function loadDriver() {
   ]);
   if (cur.error || open.error) throw cur.error || open.error;
   S.open = (open.data || []).filter(r => r.client_id !== S.me.id && (r.start_at ? new Date(r.start_at) : +new Date(r.created_at) + 6 * 3600e3) > Date.now());
-  S.trips = cur.data || []; S.cur = pickCur(S.trips);
+  const was = S.cur?.id; S.trips = cur.data || []; S.cur = pickCur(S.trips);
+  if (S.cur && S.cur.id !== was) S.dTab = 'jobs'; // العميل وافق: افتح المشوار حتى لو كان في «فلوسي»
   S.myOffers = Object.fromEntries((mine.data || []).map(o => [o.request_id, o.price]));
   const week = today.data || [];
+  if (S.dm) S.dm = [...week, ...S.dm.filter(t => !week.some(z => z.id === t.id))];
   const ta = new Date(a), tb = new Date(b);
   S.today = week.filter(t => { const x = new Date(t.done_at); return x >= ta && x < tb; });
   await findToRate(week);
@@ -378,7 +380,7 @@ async function goHome() {
     // برة: يرجع لأول شاشة «انت داخل وديها كـ؟»
     S.auth = 'email'; S.picked = false; delete S.f.code; try { localStorage.removeItem(PICK); } catch (x) {}
   } else {
-    S.myPage = false; S.fbPage = false; S.editMe = false; S.pSel = null;
+    S.myPage = false; S.fbPage = false; S.editMe = false; S.pSel = null; S.dTab = 'jobs';
     if (S.cView !== 'home') S.cView = 'home';
     if (S.me.role === 'admin' && S.aTab !== 'pending') { S.aTab = 'pending'; try { await loadAdmin(); } catch (e) { console.error(e); } }
   }
@@ -431,6 +433,7 @@ function render() {
   placeMarker();
   heroTick();
   statsTick();
+  drawBar();
 }
 function view() {
   if (!S.me && S.netWait) return '<div class="card center"><h2>📡 مفيش نت</h2><p class="sub">حسابك ومشوارك محفوظين زي ما هم. أول ما النت يرجع هنفتحهم لوحدنا</p><button class="btn" data-act="retry">جرّب تاني</button></div>';
@@ -440,7 +443,7 @@ function view() {
   if (S.myPage) return myPage();
   if (getPick()) try { localStorage.removeItem(PICK); } catch (x) {}
   if (S.me.role === 'admin') return admin();
-  if (S.me.role === 'driver') return pushCard() + (S.me.driver_status === 'approved' ? driver() : driverWait());
+  if (S.me.role === 'driver') return S.me.driver_status === 'approved' ? driver() : pushCard() + driverWait();
   return pushCard() + client();
 }
 
@@ -457,7 +460,7 @@ function myPage() {
   const m = S.me, P = S.person || {}, my = S.my || {}, drv = m.role === 'driver';
   const tr = (k, v) => v ? `<tr><th>${k}</th><td>${v}</td></tr>` : '';
   const ag = age(P.birth_date);
-  return `<button class="back" data-act="my-close">→ رجوع</button>
+  return `${drvOn() ? '' : '<button class="back" data-act="my-close">→ رجوع</button>'}
   <div class="card center"><div class="av" style="width:72px;height:72px;font-size:30px;margin:0 auto 8px">${ini(m.name)}</div>
     <h2 style="margin:0">${esc(m.name || '')}</h2><p style="margin:6px 0"><span class="tag">${roleTxt()}</span></p><p class="sub" dir="ltr" style="margin:0">${esc(m.email || '')}</p></div>
   <div class="card"><h3>📊 نشاطك</h3><table class="kv">
@@ -1291,7 +1294,7 @@ const isLate = () => !!(S.acct && S.acct.late);
 const dueTxt = t => t ? new Date(t).toLocaleDateString('ar-EG-u-nu-latn', {weekday: 'long', day: 'numeric', month: 'long'}) : '';
 const minP = () => +S.settings.min_price || 5;
 function lateBanner() {
-  return isLate() ? `<div class="card bad-card"><b>⛔ مش هتقدر تقدّم على طلبات جديدة</b><p class="sub" style="margin:4px 0 0">عليك <b>${money(S.acct.owed)}</b> لوديها وميعاد تحويلهم عدّى. حوّلهم على ${esc(S.settings.vf_number)} واكتب رقم العملية في «حسابك مع وديها»، وهترجع تشتغل على طول</p></div>` : '';
+  return isLate() ? `<div class="card bad-card"><b>⛔ مش هتقدر تقدّم على طلبات جديدة</b><p class="sub" style="margin:4px 0 0">عليك <b>${money(S.acct.owed)}</b> لوديها وميعاد تحويلهم عدّى. حوّلهم على ${esc(S.settings.vf_number)} واكتب رقم العملية في «فلوسي»، وهترجع تشتغل على طول</p></div>` : '';
 }
 // زرار بيفتح كود فودافون كاش جاهز بالرقم والمبلغ
 const ussd = (num, amt) => { const ph = String(num || '').replace(/\D/g, ''); return ph && amt > 0 ? `<a class="btn" href="tel:*9*7*${ph}*${amt}%23">📲 حوّل ${money(amt)} دلوقتي</a>` : ''; };
@@ -1356,33 +1359,120 @@ function nowTxt(q) {
 }
 // السواق: سعر العميل + يوافق عليه أو يقدّم سعر تاني، وجنبه هياخد كام بعد نسبة وديها
 const netOut = (v, r) => v > 0 ? `هتاخد<b>${money(dNet(v, r))}</b>` : `هتاخد<b>—</b>`;
+// ---------- صفحة السواق: في شغل؟ هكسب كام؟ عليّا إيه؟ ----------
+const drvOn = () => S.me?.role === 'driver' && S.me.driver_status === 'approved' && !!S.me.name && !!S.person && !S.editMe && S.cView !== 'join';
+const drvBusy = () => (S.trips || []).some(r => r.status === 'accepted' && !r.dispute && !isLater(r));
+// حاجة في حسابه مع وديها محتاجة منه خطوة
+const acctHot = () => { const x = S.acct || {}; return !!(x.late || x.rej_dir || (x.pend_id && x.pend_dir !== 'to_admin') || (!x.pend_id && +x.owed >= (+S.settings.min_settle || 50))); };
+function onlineCard() {
+  const me = S.me, on = !!me.online;
+  const stop = me.blocked ? 'حسابك موقوف، كلّم الإدارة' : refundOwed() ? 'رجّع المقدم للعميل الأول' : isLate() ? `عليك ${money(S.acct.owed)} لوديها وميعادهم عدّى` : drvBusy() ? 'خلّص مشوارك الحالي الأول' : '';
+  const note = (t, b) => `<div class="onote"><span>${t}</span>${b || ''}</div>`;
+  const push = !on || !S.push || S.push === 'on' ? '' : S.push === 'off' ? note('🔕 الإشعارات مقفولة، والطلبات مش هتوصلك والتطبيق مقفول', '<button class="btn sm" data-act="push-on">شغّلها</button>')
+    : S.push === 'denied' ? note('🔕 الإشعارات مقفولة من الموبايل. افتحها من الإعدادات ← التطبيقات ← وديها أو Chrome ← الإشعارات')
+    : S.push === 'ios' ? note('🔕 علشان الإشعارات تشتغل على الآيفون: زرار المشاركة ⬆ ← «إضافة إلى الشاشة الرئيسية»، وافتح وديها من الأيقونة') : note('🔕 موبايلك مش بيدعم الإشعارات، فخلّي وديها مفتوح علشان تشوف الطلبات');
+  return `<div class="onl ${!on ? '' : stop ? 'halt' : 'on'}"><button class="onb" data-act="online" aria-pressed="${on}"><span class="onk" aria-hidden="true"></span><span><b>${!on ? 'انت مش متاح' : stop ? 'الطلبات واقفة عنك' : 'انت متاح للطلبات'}</b><small>${!on ? 'دوس هنا علشان تستقبل طلبات' : stop || 'دوس هنا لو عاوز تقفل'}</small></span></button>
+    ${isLate() && !me.blocked ? note('حوّلهم واكتب رقم العملية، وهترجع تشتغل على طول', '<button class="btn sm" data-act="dtab" data-t="money">حوّل دلوقتي</button>') : ''}${push}</div>`;
+}
+function sumStrip() {
+  const td = calc(S.today || []), ow = S.acct ? +S.acct.owed || 0 : 0;
+  return `<button class="dsum" data-act="dtab" data-t="money" aria-label="افتح فلوسي"><span><small>مشاوير اليوم</small>${cnt(td.n, 'd-n')}</span><span><small>كسبك اليوم</small>${cnt(r2(td.earn), 'd-earn', 1)}</span><span class="${ow >= 1 ? 'due' : ''}"><small>${ow <= -1 ? 'ليك عند وديها' : 'عليك لوديها'}</small>${cnt(r2(Math.abs(ow)), 'd-owe', 1)}</span></button>`;
+}
+function jobCard(r) {
+  const st = Array.isArray(r.stops) && r.stops.length ? r.stops : null, it = Array.isArray(r.items) && r.items.length ? r.items : null, id = esc(r.id);
+  const from = st ? st.map(x => x.place).join('، وبعدين ') : r.from_text;
+  const list = st ? st.map(x => x.items) : it || (r.what ? [r.what] : []);
+  const flags = `${r.fragile ? '<span class="tag warn">⚠️ قابلة للكسر</span> ' : ''}${r.size === 'large' ? '<span class="tag warn">حجمها كبير</span> ' : ''}${r.payer === 'receiver' ? '<span class="tag">المستلم هو اللي هيدفع</span> ' : ''}`;
+  return `<div class="req job"><div class="r1"><span class="tag">${r.kind === 'car' ? esc(r.occasion || 'عربية') : r.mode === 'bring' ? 'هاتلي حاجة' : 'وصّل حاجة'}</span>${r.start_at ? `<b>📅 ${startTxt(r)}</b>` : `<small>${hm(r.created_at)}</small>`}</div>
+    <ol class="ft"><li><small>من</small><b>${esc(from)}</b></li><li><small>إلى</small><b>${esc(r.to_text)}</b></li></ol>
+    ${list.length ? `<p class="jw"><small>المطلوب</small>${esc(list.join('، '))}</p>` : ''}
+    <p class="jt">${flags}${trust(r)}</p>
+    <details class="ns jd" data-fold="jd-${id}" ${(S.folds || {})['jd-' + r.id] ? 'open' : ''}><summary>كل تفاصيل الطلب</summary>${route(r)}</details>
+    ${S.myOffers[r.id] ? offerBox(r) : bidBox(r)}</div>`;
+}
+// السعر المختار: اللي داس عليه أو كتبه، ولو مااختارش يبقى سعر العميل
+const bidVal = r => { const v = S.f['bid-' + r.id]; return v == null || v === '' ? (S.f['bo-' + r.id] ? 0 : +r.client_price || 0) : r2(v); };
+const bidLbl = (p, r) => !(p > 0) ? (S.f['bo-' + r.id] || (!+r.client_price && r.kind === 'car') ? 'اكتب سعرك الأول' : 'اختار سعرك الأول') : p === +r.client_price ? `موافق على سعر العميل: ${money(p)}` : `ابعت سعري: ${money(p)}`;
 function bidBox(r) {
-  if (S.me.blocked) return '<p class="tag bad" style="margin-top:8px">حسابك موقوف، كلّم الإدارة</p>';
-  if (refundOwed()) return '<p class="tag bad" style="margin-top:8px">رجّع المقدم للعميل الأول علشان تقدر تقدّم</p>';
-  if (isLate()) return '<p class="tag bad" style="margin-top:8px">حوّل اللي عليك لوديها الأول علشان تقدر تقدّم</p>';
-  const mpH = `<p class="hint" style="text-align:start;margin:6px 0 0">أقل سعر ${money(minP())}</p>`;
-  const f = fees(r), id = esc(r.id), cp = +r.client_price || 0;
-  const note = f.d ? `وديها بتخصم ${pctTxt(f.d)} من السعر` : '';
-  return `${cp ? `<div class="cprice"><div><small>العميل عارض</small><b>${money(cp)}</b><small>${f.d ? `هتاخد منهم ${money(dNet(cp, r))}` : ''}</small></div><button class="btn sm" data-act="bid" data-id="${id}" data-p="${cp}">موافق على سعره</button></div>` : ''}
-    <div class="pf" style="margin-top:8px"><input id="bid-${id}" data-bid="${id}" type="number" inputmode="decimal" step="0.5" placeholder="${cp ? 'أو اكتب سعر تاني' : 'سعرك بالجنيه'}" value="${fv('bid-' + r.id)}"><div class="pay-out" id="net-${id}">${netOut(+S.f['bid-' + r.id] || 0, r)}</div></div>
-    <button class="btn sm alt" data-act="bid" data-id="${id}" style="margin-top:8px">${cp ? 'ابعت السعر بتاعي' : 'قدّم على الطلب'}</button>
-    ${hasGoods(r) ? `<p class="hint" style="text-align:start;margin:6px 0 0">السعر ده للتوصيل بس. ${r.need_deposit ? 'العميل هيحوّلك مقدم قبل ما تشتري' : `هتشتري الحاجات من معاك (حوالي ${money(goods(r))})، والعميل يدفعهالك مع التوصيل`}</p>` : ''}
-    ${note ? `<p class="hint" style="text-align:start;margin:6px 0 0">${note}</p>` : ''}${cp ? '' : mpH}`;
+  const stop = S.me.blocked ? 'حسابك موقوف، كلّم الإدارة' : refundOwed() ? 'رجّع المقدم للعميل الأول علشان تقدر تقدّم' : isLate() ? 'حوّل اللي عليك لوديها الأول علشان تقدر تقدّم' : !isLater(r) && drvBusy() ? 'خلّص مشوارك الحالي الأول علشان تقدر تقدّم' : '';
+  if (stop) return `<p class="tag bad" style="margin-top:8px">${stop}</p>`;
+  const f = fees(r), id = esc(r.id), cp = +r.client_price || 0, p = bidVal(r);
+  const opts = cp ? [0, ...(cp >= 200 ? [25, 50, 100] : [5, 10, 15])].map(s => r2(cp + s)) : r.kind === 'car' ? [] : [15, 20, 25, 30].filter(v => v >= minP());
+  const own = S.f['bo-' + r.id] || !opts.length;
+  return `<div class="bb" id="bb-${id}">
+    <div class="jm"><div><small>صافي ليك</small><b class="jnet">${p > 0 ? money(dNet(p, r)) : '—'}</b><small>${f.d ? `بعد نسبة وديها ${pctTxt(f.d)}` : 'من غير أي خصم'}</small></div>
+    ${hasGoods(r) ? `<div class="g"><small>${r.need_deposit ? 'تمن الحاجات' : 'هتدفع من معاك'}</small><b>${money(goods(r))}</b><small>${r.need_deposit ? 'العميل هيحوّلك مقدم قبل ما تشتري' : 'تقريباً، وترجعلك مع أجرتك'}</small></div>` : ''}</div>
+    ${opts.length ? `<div class="chips" role="group" aria-label="سعر التوصيل">${opts.map((v, i) => `<button data-act="bid-set" data-id="${id}" data-p="${v}" aria-pressed="${!own && v === p}"><b>${money(v)}</b>${cp ? `<small>${i ? '+' + r2(v - cp) : 'سعر العميل'}</small>` : ''}</button>`).join('')}</div>` : ''}
+    ${own ? `<label for="bid-${id}">سعرك للتوصيل</label><input id="bid-${id}" data-bid="${id}" type="number" inputmode="decimal" step="0.5" min="${minP()}" placeholder="أقل سعر ${money(minP())}" value="${fv('bid-' + r.id)}">` : ''}
+    <button class="btn jgo" data-act="bid" data-id="${id}" data-p="${p > 0 ? p : ''}">${bidLbl(p, r)}</button>
+    ${own ? '' : `<button class="back jo" data-act="bid-set" data-id="${id}" data-p="own">اكتب سعر تاني</button>`}</div>`;
+}
+// وهو بيكتب السعر: الصافي والزرار بيتغيروا معاه من غير ما الصفحة تتعاد
+function bidSync(id) {
+  const box = document.getElementById('bb-' + id), r = (S.open || []).find(x => x.id === id); if (!box || !r) return;
+  const p = bidVal(r), go = box.querySelector('.jgo');
+  box.querySelector('.jnet').textContent = p > 0 ? money(dNet(p, r)) : '—';
+  go.dataset.p = p > 0 ? p : ''; go.textContent = bidLbl(p, r);
 }
 function driver() {
-  const me = S.me, q = S.cur, td = calc(S.today || []), ow = S.acct ? +S.acct.owed || 0 : 0;
-  const warn = driverWarn() + lateBanner() + refundCards();
-  if (q) return backStrip() + warn + (q.dispute ? heldCard(q) : driverTrip(q)) + tripStrip();
-  const x = S.acct || {}, hot = x.late || x.rej_dir || (x.pend_id && x.pend_dir !== 'to_admin') || ow >= (+S.settings.min_settle || 50);
-  return `${hero(me.vehicle_type === 'car' ? 'car' : 'moto')}<div class="card"><div class="dash ${me.online ? 'on' : ''}"><div class="st"><b>${me.online ? 'متاح للطلبات' : 'مش متاح'}</b><small>${me.online ? (S.push === 'on' ? 'هيجيلك إشعار بكل طلب جديد' : 'الطلبات بتوصلك وانت فاتح التطبيق') : 'افتح علشان تشوف الطلبات'}</small></div><button class="tog" data-act="online" aria-pressed="${!!me.online}" aria-label="متاح"></button></div>
-  <div class="mini"><div><small>مشاوير اليوم</small>${cnt(td.n, 'd-n')}</div><div><small>كسبك اليوم</small>${cnt(r2(td.earn), 'd-earn', 1)}</div><div class="${ow >= 1 ? 'due' : ''}"><small>${ow <= -1 ? 'ليك عند وديها' : 'عليك لوديها'}</small>${cnt(r2(Math.abs(ow)), 'd-owe', 1)}</div></div></div>
-  ${cxCard()}${warn}
+  const me = S.me, q = S.cur;
+  if (S.dTab === 'money') return driverMoney();
+  if (q) return pushCard() + backStrip() + driverWarn() + lateBanner() + refundCards() + (q.dispute ? heldCard(q) : driverTrip(q)) + tripStrip();
+  const x = S.acct || {}, got = x.pend_id && x.pend_dir !== 'to_admin';
+  return `<div class="hgreet"><b>${greet()}</b></div>${onlineCard()}${sumStrip()}
+  ${cxCard()}${driverWarn()}${refundCards()}
+  ${got ? `<button class="tstrip" data-act="dtab" data-t="money"><span class="ti" aria-hidden="true">💸</span><span class="tw"><b>وديها حوّلتلك ${money(x.pend_amount)}</b><small>أكّد إنها وصلتك</small></span><i>افتح</i></button>` : ''}
   ${S.toRate ? rateCard(S.toRate, 'العميل ' + (S.toRate.client?.name || '')) : ''}${tripStrip()}
   <div class="sec">طلبات جديدة ${me.online ? `<b>${S.open.length}</b>` : ''}</div>
-  ${!me.online ? '<p class="empty">افتح «متاح» علشان تشوف الطلبات</p>' : S.open.length ? S.open.map(r => `<div class="req"><div class="r1"><span class="tag">${r.kind === 'car' ? esc(r.occasion) : r.mode === 'bring' ? 'هاتلي حاجة' : 'وصّل حاجة'}</span>${isLater(r) ? `<b>📅 ${startTxt(r)}</b>` : `<small style="color:var(--mute)">${hm(r.created_at)}</small>`}</div><p style="margin:6px 0">${trust(r)}</p>${route(r)}${r.payer === 'receiver' ? '<p class="tag">المستلم هو اللي هيدفع</p>' : ''}
-    ${S.myOffers[r.id] ? offerBox(r) : bidBox(r)}</div>`).join('') : '<p class="empty">مفيش طلبات دلوقتي. أول ما عميل يطلب هيجيلك إشعار</p>'}
-  ${fold('acct', '💰', 'حسابك مع وديها', driverPayCard(), ow >= 1 ? `عليك ${money(ow)}` : '', hot)}
-  ${fold('day', '🧾', 'إيصال النهارده', dayCard(S.today, me, false), money(r2(td.earn)))}`;
+  ${!me.online ? '<p class="empty">الطلبات هتظهر هنا لما تبقى متاح</p>' : S.open.length ? S.open.map(jobCard).join('') : `<p class="empty">مفيش طلبات دلوقتي. أول ما عميل يطلب ${S.push === 'on' ? 'هيجيلك إشعار' : 'هتلاقي الطلب هنا'}</p>`}`;
+}
+// ---------- فلوسي ----------
+async function loadMoney() {
+  const n = new Date(), a = new Date(Math.min(new Date(n.getFullYear(), n.getMonth(), 1), new Date(n.getFullYear(), n.getMonth(), n.getDate() - 6)));
+  const {data, error} = await sb.from('requests').select('*').eq('driver_id', S.me.id).eq('status', 'done').gte('done_at', a.toISOString()).order('done_at', {ascending: false}).limit(1000);
+  S.dmErr = !!error; if (error) throw error;
+  S.dm = data || [];
+}
+function driverMoney() {
+  const per = S.dPer || 'day', n = new Date(), x = S.acct || {};
+  const from = per === 'day' ? new Date(n.getFullYear(), n.getMonth(), n.getDate()) : per === 'week' ? new Date(n.getFullYear(), n.getMonth(), n.getDate() - 6) : new Date(n.getFullYear(), n.getMonth(), 1);
+  const src = S.dm || (per === 'day' ? S.today : null);
+  const seg = `<div class="seg dper">${[['day', 'النهارده'], ['week', 'آخر 7 أيام'], ['month', 'الشهر ده']].map(([k, l]) => `<button data-act="dper" data-t="${k}" aria-pressed="${per === k}">${l}</button>`).join('')}</div>`;
+  let earn, list = '';
+  if (!src) earn = `<div class="card earn">${seg}<p class="empty">${S.dmErr ? 'معرفناش نجيب مشاويرك دلوقتي' : 'بيحمّل…'}</p>${S.dmErr ? `<button class="btn alt" data-act="dper" data-t="${per}">جرّب تاني</button>` : ''}</div>`;
+  else {
+    const l = src.filter(t => new Date(t.done_at) >= from).sort((a, b) => new Date(b.done_at) - new Date(a.done_at)), c = calc(l);
+    const ok = l.filter(t => t.pay === 'cash' || t.paid), got = f => r2(sum(ok.filter(f), t => cTot(t.price, t)));
+    const k = got(t => t.pay === 'cash'), v = got(t => t.pay === 'vf' && t.vf_direct), row = (a, b) => `<div><span>${a}</span><b>${b}</b></div>`;
+    earn = `<div class="card earn">${seg}<p class="sumb"><small>صافي كسبك</small><b>${money(c.earn)}</b><small>${l.length ? 'من ' + (l.length === 1 ? 'مشوار واحد' : l.length === 2 ? 'مشوارين' : `${l.length} ${l.length < 11 ? 'مشاوير' : 'مشوار'}`) : 'مفيش مشاوير خلصت لسه'}</small></p>
+      ${l.length ? `<div class="rsum">${k ? row('أجرة استلمتها كاش', money(k)) : ''}${v ? row('أجرة على فودافون كاش بتاعك', money(v)) : ''}${c.vf ? row('فودافون كاش وصل لوديها', money(c.vf)) : ''}${c.fee ? row('نسبة وديها', '− ' + money(c.fee)) : ''}</div>` : ''}
+      ${c.pend ? `<p class="note">${money(c.pend)} فودافون كاش لسه متأكدوش، ومش داخلين في الحساب لحد ما يتأكدوا</p>` : ''}</div>`;
+    const show = S.dmAll ? l : l.slice(0, 30), days = [...new Set(show.map(t => dstr(new Date(t.done_at))))];
+    list = l.length ? `<div class="sec">كسبت من كل مشوار</div>${days.map(d => { const all = l.filter(t => dstr(new Date(t.done_at)) === d);
+      return `<div class="card dl"><h3><span>${d === dstr(n) ? 'النهارده' : dayName(d)}</span><b>${money(calc(all).earn)}</b></h3>${show.filter(t => dstr(new Date(t.done_at)) === d).map(t => `<div class="rl"><time>${hm(t.done_at)}</time><div class="w">${esc(t.from_text)} ← ${esc(t.to_text)}<small>العميل دفع ${money(cTot(t.price, t))} للتوصيل${hasGoods(t) ? `، و${money(goods(t))} تمن الحاجات` : ''}</small></div><div class="a">${money(dNet(t.price, t))}</div></div>`).join('')}</div>`; }).join('')}
+      ${show.length < l.length ? `<button class="btn alt" data-act="dm-all">اعرض باقي المشاوير (${l.length - show.length})</button>` : ''}` : '';
+  }
+  const live = drvBusy() ? `<button class="tstrip" data-act="dtab" data-t="jobs"><span class="ti" aria-hidden="true">🛵</span><span class="tw"><b>عندك مشوار شغال</b><small>ارجعله علشان تكمّل الخطوات</small></span><i>افتح</i></button>` : '';
+  return `<div class="hgreet"><b>فلوسي</b></div>${live}${acctHot() ? driverPayCard() + earn : earn + driverPayCard()}${list}`;
+}
+// الشريط الثابت تحت
+const dbar = document.createElement('nav'); dbar.id = 'dbar'; dbar.hidden = true; dbar.setAttribute('aria-label', 'صفحات السواق'); document.body.appendChild(dbar);
+function drawBar() {
+  const on = drvOn(); dbar.hidden = !on; document.body.classList.toggle('hasbar', on); if (!on) { dbar.innerHTML = ''; return; }
+  const cur = S.myPage || S.fbPage ? 'me' : S.dTab === 'money' ? 'money' : 'jobs', busy = drvBusy();
+  const news = S.me.online && !busy && cur !== 'jobs' ? (S.open || []).filter(r => !S.myOffers?.[r.id]).length : 0;
+  const ic = {jobs: '<path d="M4 7h16v13H4zM8 7V4h8v3M4 12h16"/>', money: '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/>', me: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/>'};
+  dbar.innerHTML = [['jobs', busy ? 'مشواري' : 'الطلبات', news || (busy && cur !== 'jobs' ? '!' : '')], ['money', 'فلوسي', cur !== 'money' && acctHot() ? '!' : ''], ['me', 'حسابي', '']]
+    .map(([k, l, b]) => `<button data-act="dtab" data-t="${k}"${cur === k ? ' aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${ic[k]}</svg><span>${l}</span>${b ? `<i${b === '!' ? ' aria-label="محتاج منك خطوة"' : ` aria-label="${b} جديد"`}>${b}</i>` : ''}</button>`).join('');
+}
+async function goTab(t) {
+  S.fbPage = S.editMe = false; S.myPage = t === 'me';
+  if (t !== 'me') S.dTab = t;
+  const was = S.cur?.id; if (t === 'jobs') { S.sel = null; S.cur = pickCur(S.trips || []); }
+  render(); scrollTo(0, 0);
+  if (t === 'me') await loadMy();
+  if (t === 'money') await loadMoney();
+  if (t === 'jobs' && S.cur && S.cur.id !== was) await loadDriver();
 }
 
 // ---------- الحساب ----------
@@ -1765,7 +1855,7 @@ document.addEventListener('input', e => {
   if (t.id === 'fbtxt' && document.getElementById('fbn')) document.getElementById('fbn').textContent = t.value.length;
   if (t.dataset.sum && document.getElementById('stot')) document.getElementById('stot').textContent = money(stopsSum());
   if (t.dataset.kind && document.getElementById(t.id + '-out')) document.getElementById(t.id + '-out').innerHTML = payOut(+t.value || 0, setPcts(t.dataset.kind));
-  if (t.dataset.bid) { const o = document.getElementById('net-' + t.dataset.bid), r = S.open.find(x => x.id === t.dataset.bid); if (o && r) o.innerHTML = netOut(+t.value || 0, r); }
+  if (t.dataset.bid) { const o = document.getElementById('net-' + t.dataset.bid), r = S.open.find(x => x.id === t.dataset.bid); if (o && r) o.innerHTML = netOut(+t.value || 0, r); bidSync(t.dataset.bid); }
   if (t.id === 'btot' && $('#buy-ok')) { const over = +t.value > +t.dataset.cap; $('#buy-ok').hidden = over; $('#buy-ask').hidden = !over; }
   if (t.dataset.fee && $('#fee-ex')) $('#fee-ex').innerHTML = feeEx();
   if (t.id === 'psearch') { const q = t.value.trim().toLowerCase(); document.querySelectorAll('.pcard').forEach(c => { c.hidden = !!q && !c.dataset.q.includes(q); }); }
@@ -2052,13 +2142,20 @@ async function act(a, d) {
       const {error} = await sb.from('profiles').update({online: on}).eq('id', me.id);
       if (error) throw error; me.online = on; await loadDriver(); break;
     }
+    case 'dtab': await goTab(d.t); break;
+    case 'dper': S.dPer = d.t; S.dmAll = false; if (!S.dm) { S.dmErr = false; render(); await loadMoney(); } break;
+    case 'dm-all': S.dmAll = true; break;
+    case 'bid-set': {
+      const own = d.p === 'own', k = 'bid-' + d.id; S.f[k] = own ? '' : d.p; S.f['bo-' + d.id] = own;
+      render(); if (own) document.getElementById(k)?.focus(); return;
+    }
     case 'bid': {
       const p = r2(d.p ? +d.p : +val('bid-' + d.id));
       if (!p || p < 1) return toast('اكتب سعرك');
       if (p < minP()) return toast(`أقل سعر ${money(minP())}`);
       const {error} = await sb.from('offers').insert({request_id: d.id, price: p});
       if (error) throw error.code === '42501' ? new Error('مش هتقدر تقدّم على الطلب ده دلوقتي. حدّث الصفحة وشوف لو عليك حاجة') : error;
-      delete S.f['bid-' + d.id]; await loadDriver(); toast('عرضك وصل للعميل'); break;
+      delete S.f['bid-' + d.id]; delete S.f['bo-' + d.id]; await loadDriver(); toast('عرضك وصل للعميل'); break;
     }
     case 'rate': {
       if (!S.f.stars) return toast('اختار عدد النجوم');
@@ -2248,7 +2345,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && S.
 setInterval(() => { const a = document.activeElement; if (S.me && !document.hidden && !(a && /INPUT|TEXTAREA|SELECT/.test(a.tagName))) refresh(); }, 60000);
 // الدخول باللينك اللي في الإيميل (أو من تابة تانية)
 sb.auth.onAuthStateChange(ev => {
-  if (ev === 'SIGNED_OUT') { S.me = null; render(); }
+  if (ev === 'SIGNED_OUT') { S.me = null; delete S.dm; S.dTab = 'jobs'; render(); }
   if (ev === 'SIGNED_IN' && !S.me) setTimeout(start, 0);
 });
 // ---------- تنزيل وديها كتطبيق على الموبايل ----------
@@ -2330,14 +2427,14 @@ const HELP = {
     ['أكلّم السواق إزاي؟', 'اكلم رقم اتصل رساله', () => 'من صفحة المشوار افتح «كلّم السواق» وابعتله رسالة أو صورة. رقمه بيظهرلك لما يستلم الحاجة، أو لو محتاج تحوّله مقدم.', ['افتح مشواري', 'trip']]
   ],
   driver: [
-    ['مش بتجيلي طلبات', 'طلبات مفيش مش بتجيلي بيجيلي اوردر', () => 'اتأكد إن زرار «متاح» مفتوح والإشعارات شغالة. وماينفعش تاخد طلب جديد لو عندك مشوار شغال، أو عليك مبلغ متأخر لوديها، أو مقدم لازم يرجع لعميل.', ['افتح الرئيسية', 'home']],
+    ['مش بتجيلي طلبات', 'طلبات مفيش مش بتجيلي بيجيلي اوردر', () => 'اتأكد إن الزرار الكبير فوق مكتوب عليه «انت متاح» والإشعارات شغالة. وماينفعش تاخد طلب جديد لو عندك مشوار شغال، أو عليك مبلغ متأخر لوديها، أو مقدم لازم يرجع لعميل.', ['افتح الرئيسية', 'home']],
     ['كتبت سعر غلط', 'سعر غلط اعدل تعديل اسحب', () => 'طول ما العميل ماوافقش، افتح «عدّل سعرك أو اسحبه» تحت الطلب وغيّره.', ['افتح الطلبات', 'home']],
     ['التمن طلع أغلى', 'اغلى غالي تمن زاد فاتوره', () => 'اكتب التمن الفعلي. لو أعلى من المسموح هيظهرلك «اسأل العميل الأول». ماتشتريش غير لما يوافق.', ['افتح مشواري', 'trip']],
     ['حاجة مش موجودة', 'موجوده ناقص مش لاقي بديل', () => 'افتح «في حاجة مش موجودة؟» واكتب اسمها. العميل هيرد عليك. لو ماردّش 5 دقايق رقمه هيظهرلك، وتقدر تلغي من غير ما يتحسب عليك.', ['افتح مشواري', 'trip']],
     ['العميل مبيردش', 'مبيردش مردش عميل تحت البيت', () => 'لما توصل دوس «أنا تحت البيت». بعد 10 دقايق يظهرلك زرار يوريك رقمه، كلّمه. لو برضه مردّش اقفل المشوار من نفس المكان.', ['افتح مشواري', 'trip']],
     ['المستلم مش موجود', 'مستلم رفض ارجع', () => 'كلّمه من زرار «اتصل بالمستلم». لو مفيش فايدة افتح «المستلم مش موجود أو رفض؟» ورجّع الحاجة للعميل، وأجرتك زي ما هي.', ['افتح مشواري', 'trip']],
     ['ماستلمتش الفلوس', 'فلوس مدفعش استلمتش دفع', () => 'ماتدوسش «سلّمت واستلمت الفلوس». افتح «ماستلمتش الفلوس» واكتب حصل إيه، والإدارة هتراجع.', ['افتح مشواري', 'trip']],
-    ['نسبة وديها بتتحسب إزاي؟', 'نسبه عمولة عليك وديها احول حساب', () => `نسبة العميل ونسبتك بيتجمعوا في «عليك لوديها» بعد كل مشوار يخلص. لما يوصلوا ${money(S.settings?.min_settle || 50)} أو ييجي ميعاد التحصيل، حوّلهم من «حسابك مع وديها» واكتب رقم العملية.`, ['افتح حسابي مع وديها', 'acct']],
+    ['نسبة وديها بتتحسب إزاي؟', 'نسبه عمولة عليك وديها احول حساب', () => `نسبة العميل ونسبتك بيتجمعوا في «عليك لوديها» بعد كل مشوار يخلص. لما يوصلوا ${money(S.settings?.min_settle || 50)} أو ييجي ميعاد التحصيل، حوّلهم من «فلوسي» واكتب رقم العملية.`, ['افتح فلوسي', 'acct']],
     ['المقدم موصلنيش', 'مقدم تحويل موصلش', () => 'راجع رسالة فودافون كاش نفسها. لو الفلوس موصلتش دوس «لأ، موصلنيش»، وماتشتريش حاجة غير لما توصلك.', ['افتح مشواري', 'trip']],
     ['عاوز ألغي المشوار', 'الغي الغاء كنسل عطل عطلت عطلان', () => `قبل ما تستلم الحاجة تقدر تلغي من تحت في صفحة المشوار، بس كل ${+S.settings?.cancel_max || 3} إلغاءات في الشهر بإنذار. لو العميل دفع مقدم لازم ترجّعه. بعد الاستلام كلّم الإدارة.`, ['افتح مشواري', 'trip']]
   ]
@@ -2381,13 +2478,13 @@ document.body.appendChild(helpBox);
     if (k === 'all') { hello(); box.scrollTop = 0; }
     if (k === 'q') answer(+b.dataset.i);
     if (k === 'go') {
-      const g = b.dataset.go2; close(); S.myPage = S.fbPage = S.editMe = false;
+      const g = b.dataset.go2; close(); S.myPage = S.fbPage = S.editMe = false; S.dTab = 'jobs';
       const busy = (S.trips || []).find(r => !r.dispute && !isLater(r)) || (S.trips || [])[0];
       if (g === 'trip') { S.sel = busy?.id || null; S.cView = 'home'; S.cur = pickCur(S.trips || []); refresh(); }
-      else if (g === 'home' || g === 'acct') { S.cView = 'home'; if (g === 'acct') { (S.folds = S.folds || {}).acct = true; } S.sel = 'home'; S.cur = null; }
+      else if (g === 'acct') { goTab('money').catch(x => { console.error(x); render(); }).then(render); return; }
+      else if (g === 'home') { S.cView = 'home'; S.sel = 'home'; S.cur = null; }
       else { S.sel = 'home'; S.cur = null; S.cView = g; delete S.f.w; delete S.f.wret; }
       render(); scrollTo(0, 0);
-      if (g === 'acct') document.querySelector('[data-fold=acct]')?.scrollIntoView({block: 'center'});
     }
   });
   $('#help-f').addEventListener('submit', e => {
@@ -2397,7 +2494,7 @@ document.body.appendChild(helpBox);
   });
 }
 // الأدمن مش محتاجه، وبيستخبى وانت بتكتب علشان مايغطيش الزراير
-const helpShow = () => { const a = document.activeElement, typing = a && /INPUT|TEXTAREA|SELECT/.test(a.tagName) && a.id !== 'help-q'; helpBox.hidden = S.me?.role === 'admin' || !!document.getElementById('splash') || (typing && $('#help-p').hidden); };
+const helpShow = () => { const a = document.activeElement, typing = a && /INPUT|TEXTAREA|SELECT/.test(a.tagName) && a.id !== 'help-q'; helpBox.hidden = S.me?.role === 'admin' || !!document.getElementById('splash') || (typing && $('#help-p').hidden); dbar.classList.toggle('off', !!typing); };
 ['focusin', 'focusout'].forEach(n => addEventListener(n, () => setTimeout(helpShow, 60)));
 new MutationObserver(helpShow).observe(document.body, {childList: true}); new MutationObserver(helpShow).observe(app, {childList: true}); helpShow();
 
