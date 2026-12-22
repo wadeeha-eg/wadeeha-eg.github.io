@@ -992,7 +992,7 @@ function receiveBox(r) {
   const p = S.f.cpayx || r.pay, due = dueNow(r), legacy = legacyVf(r), num = legacy ? S.settings.vf_number : payTo(r.driver);
   const pay = third ? `<p class="tag">المستلم بيدفع ${money(due)} للسواق</p>` : backNow(r) > 0 && !r.back_status ? `<p class="tag ok">✅ مفيش حاجة تدفعها. استلم من السواق ${money(backNow(r))} كاش</p>` : due <= 0 ? '<p class="tag ok">✅ الحساب كله اتدفع مقدم</p>'
     : `<label>${r.dep_amount != null ? 'فاضل عليك' : 'الحساب'} ${money(due)}، دفعتهم إزاي؟</label><div class="seg"><button data-cpayx="cash" aria-pressed="${p === 'cash'}">كاش</button><button data-cpayx="vf" aria-pressed="${p === 'vf'}">محفظة إلكترونية</button></div>
-      ${p === 'vf' ? `<div class="vf">حوّل على الرقم ده:<div class="num" dir="ltr">${esc(num)}</div><button class="btn sm alt" data-act="copy" data-t="${esc(num)}">انسخ الرقم</button></div>${ussd(num, due)}<label for="ref2">رقم العملية من رسالة التحويل</label><input id="ref2" inputmode="numeric" value="${fv('ref2', r.vf_ref || '')}">` : ''}`;
+      ${p === 'vf' ? `<div class="vf">حوّل على الرقم ده:<div class="num" dir="ltr">${esc(num)}</div><button class="btn sm alt" data-act="copy" data-t="${esc(num)}">انسخ الرقم</button></div><label for="ref2">رقم العملية من رسالة التحويل</label><input id="ref2" inputmode="numeric" value="${fv('ref2', r.vf_ref || '')}">` : ''}`;
   return `<div class="card push"><b>${car ? 'المشوار خلص؟' : r.return_at ? 'الحاجة رجعتلك؟' : send ? 'الحاجة وصلت للمستلم؟' : 'استلمت الطلب؟'}</b>${r.delivered_at ? '<p class="sub">السواق بيقول إنه سلّم. لو ماردّتش خلال ساعتين المشوار هيتقفل على إنه وصل</p>' : ''}
     ${pay}${starsPick('قيّم السواق')}
     <button class="btn" data-act="receive" ${S.f.stars ? '' : 'disabled'}>${car ? 'المشوار خلص ✅' : send && !r.return_at ? 'أيوه، وصلت ✅' : 'استلمت ✅'}</button>${r.delivered_at ? problemBox(r) : ''}</div>`;
@@ -1494,7 +1494,7 @@ function backBox(r, drv) {
   return `<div class="card push" style="margin:12px 0"><b>💵 رجّع للعميل الباقي ${amt}</b>${old}${s === 'denied' ? '<p class="tag bad">❌ العميل بيقول الباقي موصلوش، والإدارة بتراجع</p>' : ''}
     <p class="sub">${s === 'ask' ? 'العميل لسه ماختارش ياخده ولا يسيبهولك. لو معاك فكة اديهاله وانت بتسلّم' : `العميل عاوز الباقي. اديهوله كاش أو حوّله${r.status === 'done' ? '، علشان تقدر تاخد طلبات جديدة' : ''}`}</p>
     <button class="btn" data-act="back-cash" data-id="${id}">اديتهوله كاش ✅</button>
-    ${ph && s !== 'ask' ? `<details class="ns" data-fold="bvf" ${(S.folds || {}).bvf ? 'open' : ''}><summary>هحوّله على محفظته</summary><div class="vf">رقم العميل:<div class="num" dir="ltr">${esc(ph)}</div><button class="btn sm alt" data-act="copy" data-t="${esc(ph)}">انسخ الرقم</button></div>${ussd(ph, +r.back_amt)}
+    ${ph && s !== 'ask' ? `<details class="ns" data-fold="bvf" ${(S.folds || {}).bvf ? 'open' : ''}><summary>هحوّله على محفظته</summary><div class="vf">رقم العميل:<div class="num" dir="ltr">${esc(ph)}</div><button class="btn sm alt" data-act="copy" data-t="${esc(ph)}">انسخ الرقم</button></div>
     <label for="bref-${id}">بعد ما تحوّل اكتب رقم العملية</label><div class="row"><input id="bref-${id}" inputmode="numeric" maxlength="40" value="${fv('bref-' + r.id)}" placeholder="من رسالة التحويل"><button class="btn sm" data-act="back-vf" data-id="${id}" style="flex:0 0 auto">حوّلته ✅</button></div></details>` : ''}</div>`;
 }
 const backCards = drv => (S.backs || []).map(r => backBox(r, drv)).join('');
@@ -1606,7 +1606,7 @@ function oweCli() {
       ${r.owe_status === 'denied' ? '<p class="tag bad">❌ السواق بيقول الفلوس موصلتوش. راجع رقم العملية وابعته تاني</p>' : ''}
       <p class="sub">${r.no_show ? '' : `السواق راح يجيب «${esc(r.what || 'الطلب')}» والمشوار اتلغى، فده تمن التوصيل. <b>أول ما تدفع والسواق يأكد، تقدر تطلب تاني</b>`}${!r.no_show ? '' : `السواق اشترالك «${esc(r.what || 'الطلب')}» ووصلك ومردّتش عليه. ${r.owe_kept ? 'المبلغ ده تمن الحاجات والتوصيل' : 'الحاجات رجعت للمحل، والمبلغ ده تمن التوصيل بس'}. <b>أول ما تدفع والسواق يأكد، تقدر تطلب تاني</b>`}</p>
       ${r.owe_way === 'cash' ? '<p class="tag ok">💵 السواق عرف إنك هتدفع كاش. كلّمه واتفقوا</p>' : `<button class="btn" data-act="owe-cash" data-id="${id}">💵 هدفعهم كاش للسواق</button>`}
-      <div class="vf">أو حوّلهم على محفظة السواق:<div class="num" dir="ltr">${esc(ph)}</div><button class="btn sm alt" data-act="copy" data-t="${esc(ph)}">انسخ الرقم</button></div>${ussd(ph, amt)}
+      <div class="vf">أو حوّلهم على محفظة السواق:<div class="num" dir="ltr">${esc(ph)}</div><button class="btn sm alt" data-act="copy" data-t="${esc(ph)}">انسخ الرقم</button></div>
       <label for="oref-${id}">بعد ما تحوّل اكتب رقم العملية</label><div class="row"><input id="oref-${id}" inputmode="numeric" maxlength="40" value="${fv('oref-' + r.id)}" placeholder="من رسالة التحويل"><button class="btn sm" data-act="owe-paid" data-id="${id}" style="flex:0 0 auto">دفعت ✅</button></div>
       ${callLink(r.driver?.phone, 'اتصل بالسواق')}${adminMsg('المبلغ غلط؟ ابعت للإدارة', r)}</div>`;
   }).join('');
@@ -1631,7 +1631,7 @@ function depBox(r, d) {
     <button data-dhalf="full"><span><b>هحوّل الفلوس كلها</b><b>${money(tot)}</b></span><small>${del ? 'الحاجات والتوصيل' : 'تمن الحاجات كله'}. ولو تمن الفاتورة اختلف، الفرق بيتحاسب عند الاستلام</small></button></div></div>`;
   const s = (n, t, b) => `<div class="ds"><i>${n}</i><div><b>${t}</b>${b}</div></div>`;
   return `<div class="card push dep"><button class="back" data-dhalf="">→ رجوع، أغيّر المبلغ</button><h3>هتحوّل ${half ? 'نص الفلوس' : 'الفلوس كلها'}: ${money(amt)}</h3>${warn}
-    ${s(1, `حوّل ${money(amt)} على محفظة السواق`, `<div class="num" dir="ltr">${esc(payTo(d))}</div><button class="btn alt" data-act="copy" data-t="${esc(payTo(d))}">انسخ الرقم</button>${ussd(payTo(d), amt)}${ANYW}${half ? `<p class="sub">والباقي ${money(r2(tot - amt))} لما الطلب يوصلك</p>` : ''}`)}
+    ${s(1, `حوّل ${money(amt)} على محفظة السواق`, `<div class="num" dir="ltr">${esc(payTo(d))}</div><button class="btn alt" data-act="copy" data-t="${esc(payTo(d))}">انسخ الرقم</button>${ANYW}${half ? `<p class="sub">والباقي ${money(r2(tot - amt))} لما الطلب يوصلك</p>` : ''}`)}
     ${s(2, 'اكتب رقم العملية', `<p class="sub">هتلاقيه في رسالة التحويل اللي جاتلك</p><input id="dref" dir="ltr" maxlength="40" inputmode="numeric" value="${fv('dref')}" aria-label="رقم عملية التحويل">`)}
     ${s(3, 'بلّغ السواق', `<button class="btn" data-act="dep-sent">حوّلت ${money(amt)} ✅</button>`)}</div>`;
 }
@@ -1714,8 +1714,6 @@ const minP = () => +S.settings.min_price || 5;
 function lateBanner() {
   return isLate() ? `<div class="card bad-card"><b>⛔ مش هتقدر تقدّم على طلبات جديدة</b><p class="sub" style="margin:4px 0 0">عليك <b>${money(S.acct.owed)}</b> لوديها وميعاد تحويلهم عدّى. حوّلهم على ${esc(S.settings.vf_number)} واكتب رقم العملية في «فلوسي»، وهترجع تشتغل على طول</p></div>` : '';
 }
-// كود *9*7* بيشتغل على خطوط فودافون بس، فالزرار بيقول كده صراحة. الباقي بينسخ الرقم ويحوّل من محفظته
-const ussd = (num, amt) => { const ph = cleanNum(num); return /^010\d{8}$/.test(ph) && amt > 0 ? `<a class="btn alt" href="tel:*9*7*${ph}*${amt}%23">📲 خطك فودافون؟ حوّل ${money(amt)} من هنا</a>` : ''; };
 // حساب السواق المجمّع مع وديها: owed موجب = عليه، سالب = ليه
 function acctRow(x, adm, name) {
   const o = +x.owed || 0, key = adm ? x.driver_id : 'me', ms = +S.settings.min_settle || 50;
@@ -1726,7 +1724,7 @@ function acctRow(x, adm, name) {
   if (x.pend_id && x.pend_dir === 'to_admin') body = adm ? `<p class="pay-msg">السواق بيقول حوّل <b>${money(x.pend_amount)}</b> · رقم العملية <b dir="ltr">${esc(x.pend_ref)}</b><br><small>اتأكد من رسالة التحويل قبل ما توافق</small></p>${answer}` : `<p class="tag">⏳ حوّلت ${money(x.pend_amount)} (رقم العملية ${esc(x.pend_ref)})، مستني وديها تأكد</p>`;
   else if (x.pend_id) body = adm ? `<p class="tag">⏳ حوّلته ${money(x.pend_amount)} (رقم العملية ${esc(x.pend_ref)})، مستني السواق يأكد</p>` : `<p class="pay-msg">وديها حوّلتلك <b>${money(x.pend_amount)}</b> · رقم العملية <b dir="ltr">${esc(x.pend_ref)}</b><br><small>اتأكد إنها وصلتك على محفظتك</small></p>${answer}`;
   else if (o >= 1) {
-    const pay = `<div class="vf">محفظة وديها:<div class="num" dir="ltr">${esc(S.settings.vf_number)}</div></div>${ussd(S.settings.vf_number, o)}${form('بعد ما تحوّل اكتب رقم العملية', 'حوّلت ✅')}`;
+    const pay = `<div class="vf">محفظة وديها:<div class="num" dir="ltr">${esc(S.settings.vf_number)}</div><button class="btn sm alt" data-act="copy" data-t="${esc(S.settings.vf_number)}">انسخ الرقم</button></div>${form('بعد ما تحوّل اكتب رقم العملية', 'حوّلت ✅')}`;
     const soon = x.late || o >= ms || x.rej_dir;
     body = `<p class="pay-msg">${adm ? `عليه <b>${money(o)}</b> لوديها` : `عليك <b>${money(o)}</b> لوديها`}<br><small>${x.late ? '⛔ ميعاد التحويل عدّى' : `آخر ميعاد ${dueTxt(x.due_at)}، أو بعد يوم من ما يوصلوا ${money(ms)}`}</small></p>${rej}${adm ? '' : soon ? pay : `<details class="ns"><summary style="color:var(--brand)">عاوز تحوّلهم دلوقتي؟</summary>${pay}</details>`}`;
   }
@@ -1748,7 +1746,7 @@ function refundCards() {
     return `<div class="card push"><b>💸 رجّع للعميل ${n} ${money(amt)}</b>
     ${st === 'denied' ? '<p class="tag bad">❌ العميل بيقول الفلوس موصلتوش. راجع رقم العملية وابعته تاني</p>' : ''}
     <p class="sub">المشوار اتلغى بعد ما العميل حوّل ${money(r.dep_amount)} مقدم. ${amt < +r.dep_amount ? `هترجّع المقدم ناقص ${money(r2(r.dep_amount - amt))}${r.cancel_fee > 0 && !r.owe_status ? ` (توصيلتك ${money(r.cancel_fee)} ومصاريف التحويل)` : ''}` : r.cancel_fault === 'driver' ? 'هترجّع المقدم كامل، لأن الإلغاء محسوب عليك' : 'هترجّع المقدم كامل'}. <b>مش هتقدر تقدّم على طلبات جديدة غير لما ترجّعهم</b></p>
-    <div class="vf">محفظة العميل:<div class="num" dir="ltr">${esc(ph)}</div><button class="btn sm alt" data-act="copy" data-t="${esc(ph)}">انسخ الرقم</button></div>${ussd(ph, amt)}
+    <div class="vf">محفظة العميل:<div class="num" dir="ltr">${esc(ph)}</div><button class="btn sm alt" data-act="copy" data-t="${esc(ph)}">انسخ الرقم</button></div>
     <label for="rref-${esc(r.id)}">بعد ما ترجّعهم اكتب رقم العملية</label><div class="row"><input id="rref-${esc(r.id)}" inputmode="numeric" maxlength="40" value="${fv('rref-' + r.id)}" placeholder="من رسالة التحويل"><button class="btn sm" data-act="dep-refund" data-id="${esc(r.id)}" style="flex:0 0 auto">رجّعتهم ✅</button></div>
     ${r.deposit_ok ? '' : `<details class="ns"><summary>المقدم موصلكش أصلاً؟</summary><p class="sub">العميل كاتب رقم العملية <b dir="ltr">${esc(r.dep_ref || '')}</b>. راجع رسايل المحفظة الأول، ولو مش عندك الإدارة هتراجع</p><button class="btn bad sm" data-act="never-came" data-id="${esc(r.id)}">موصلنيش، راجعوا</button></details>`}</div>`;
   }).join('');
