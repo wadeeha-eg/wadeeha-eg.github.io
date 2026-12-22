@@ -873,3 +873,5 @@ main.land{max-width:none;padding:0}
 .chgr{padding:10px 0;border-bottom:1px solid var(--line)}
 .chgr textarea{width:100%}
 #chg .bill{margin-top:12px}
+.vf .num,.ds .num{overflow-wrap:anywhere}
+@media (max-width:420px){#dbar button{flex:1 1 auto;padding-inline:3px;font-size:12px;white-space:nowrap}}

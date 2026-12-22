@@ -78,6 +78,13 @@ const ICON = {
 const DOC = '<svg viewBox="0 0 60 40"><rect x="4" y="4" width="52" height="32" rx="4" fill="none" stroke="currentColor" stroke-width="3"/><circle cx="18" cy="18" r="6" fill="currentColor"/><path d="M30 14h18M30 22h14M10 30h38" stroke="currentColor" stroke-width="3"/></svg>';
 const DOCS = [['me', 'صورتك الشخصية'], ['id', 'صورة البطاقة'], ['veh', 'صورة المركبة'], ['lic', 'رخصة المركبة']];
 const fv = (id, def = '') => esc(S.f[id] ?? def);
+// أرقام الموبايل: من غير مسافات، والأرقام العربي والـ +2 بيتظبطوا لوحدهم
+const cleanNum = s => String(s || '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[\s\u200e\u200f-]/g, '').replace(/^(\+|00)?20(?=1\d{9}$)/, '0');
+const isMob = s => /^01[0125]\d{8}$/.test(s);
+const isIpa = s => /^[a-z0-9._-]{2,50}@instapay$/.test(s);
+// المحفظة الأول، واللي لسه مكتبهاش بنرجع لرقم موبايله
+const payTo = p => p?.wallet || p?.phone || '';
+const ANYW = '<p class="hint">تقدر تحوّل من أي محفظة أو من إنستا باي</p>';
 const val = id => String(S.f[id] ?? '').trim();
 
 // ---------- الصور ----------
@@ -113,9 +120,9 @@ async function addContacts(objs) {
   if (!ids.length) return;
   const {data, error} = await sb.rpc('contacts', {p_ids: ids});
   if (error) { console.error(error); return; }
-  list.forEach(o => { o.phone = null; });
+  list.forEach(o => { o.phone = null; o.wallet = null; });
   const m = Object.fromEntries((data || []).map(x => [x.id, x]));
-  list.forEach(o => { const c = m[o.id]; if (c) { o.phone = c.phone; if (c.email) o.email = c.email; } });
+  list.forEach(o => { const c = m[o.id]; if (c) { o.phone = c.phone; o.wallet = c.wallet || null; if (c.email) o.email = c.email; } });
 }
 // آخر مشوار خلص في آخر 7 أيام ولسه متقيّمش
 async function findToRate(list) {
@@ -580,13 +587,14 @@ function myPage() {
   </table></div>
   <div class="card"><h3>📝 بياناتك</h3><table class="kv">
     ${tr('الموبايل', `<span dir="ltr">${esc(m.phone || '')}</span>`)}
+    ${tr(drv ? 'المحفظة' : 'محفظة أو إنستا باي', m.wallet ? `<span dir="ltr">${esc(m.wallet)}</span>` : m.role === 'admin' ? '' : '<span class="tag warn">لسه مكتوبتش</span>')}
     ${tr('السن', ag != null ? `${ag} سنة` : '')}
     ${tr('النوع', GENDER[P.gender] || '')}
     ${tr('ساكن فين', esc(P.area || ''))}
     ${tr('الحالة الاجتماعية', MARITAL[P.marital] || '')}
     ${tr('الشغل', P.job ? JOB[P.job] + (P.job_title ? ` (${esc(P.job_title)})` : '') : '')}
   </table>
-  <p class="hint" style="text-align:start">🔒 بياناتك الشخصية محدش بيشوفها غير إدارة وديها. ${drv ? 'العميل' : 'السواق'} بيشوف اسمك ورقمك بس وقت المشوار</p>
+  <p class="hint" style="text-align:start">🔒 بياناتك الشخصية محدش بيشوفها غير إدارة وديها. ${drv ? 'العميل' : 'السواق'} بيشوف اسمك ورقمك ومحفظتك بس وقت ما يحتاجهم في المشوار</p>
   <button class="btn alt" data-act="edit-me">✏️ عدّل بياناتك</button></div>
   ${m.role === 'admin' ? '' : `<button class="fbtile" data-act="fb-open"><span class="fi" aria-hidden="true">💬</span><span><b>شكاوى ومقترحات</b><small>عندك مشكلة أو فكرة؟ اكتبها وهتوصل لإدارة وديها على طول</small></span><i aria-hidden="true">‹</i></button>`}`;
 }
@@ -759,7 +767,7 @@ function landing() {
       <svg viewBox="10 2 166 116" aria-hidden="true">${L_MOTO}</svg></div></section>
     <section class="l-sec"><div class="l-in l-faq"><h2>أسئلة بتتسأل كتير</h2><div>
       ${faq('بتشتغلوا فين؟', 'في مركز بني مزار، محافظة المنيا. وتقدر تحجز عربية لسفر لمحافظة تانية')}
-      ${faq('بدفع إزاي؟', 'كاش للسواق، أو تحويل فودافون كاش للسواق. ولو طالب حاجات تمنها كبير، السواق ممكن يحتاج تمنها مقدم قبل ما يشتريها')}
+      ${faq('بدفع إزاي؟', 'كاش للسواق، أو تحويل لمحفظة السواق أو من إنستا باي. ولو طالب حاجات تمنها كبير، السواق ممكن يحتاج تمنها مقدم قبل ما يشتريها')}
       ${faq('مين بيحدد السعر؟', 'السواق بيبعت السعر اللي يناسبه، وانت بتختار من العروض. وتقدر تكتب السعر اللي في بالك وانت بتطلب')}
       ${faq('لازم أنزّل تطبيق؟', 'لأ، وديها شغال من المتصفح. ولو عاوزه على شاشة موبايلك، دوس «نزّل التطبيق» فوق')}
       ${faq('بسجّل إزاي؟', 'بإيميلك وكود بيوصلك عليه، أو بحساب جوجل. من غير باسورد جديد تحفظه')}
@@ -804,6 +812,12 @@ function bdField() {
   const sel = (id, lbl, now, list) => `<select id="${id}" aria-label="${lbl}"><option value="">${lbl}</option>${list.map(([v, t]) => `<option value="${v}" ${v === now ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
   return `<label for="bd">تاريخ ميلادك (زي البطاقة)</label><div class="bd">${sel('bd', 'اليوم', p.d, Array.from({length: bdMax(p)}, (_, i) => [i + 1, i + 1]))}${sel('bm', 'الشهر', p.m, MONTHS.map((t, i) => [i + 1, `${i + 1} - ${t}`]))}${sel('by', 'السنة', p.y, Array.from({length: top - 1929}, (_, i) => [top - i, top - i]))}</div>${ageTxt(bdVal())}`;
 }
+// المحفظة: إجبارية للسواق (رقم)، واختيارية للعميل (رقم أو إنستا باي)
+const walNow = () => { const v = String(S.f.wallet ?? S.me.wallet ?? '').trim(); return v.includes('@') ? v.replace(/\s/g, '').toLowerCase() : cleanNum(v); };
+const walField = drv => `<label for="wallet">${drv ? 'رقم محفظتك الإلكترونية' : 'رقم محفظة أو إنستا باي <small>(اختياري)</small>'}</label><input id="wallet" type="${drv ? 'tel' : 'text'}" dir="ltr" autocomplete="off" autocapitalize="none" maxlength="60" value="${fv('wallet', S.me.wallet || '')}" placeholder="${drv ? '01xxxxxxxxx' : '01xxxxxxxxx أو name@instapay'}">
+  <button class="btn sm alt" data-act="wal-same" type="button">نفس رقم الموبايل</button><p class="hint" style="text-align:start">${drv ? '💳 أي محفظة: فودافون أو اتصالات أو أورنج أو وي أو بنك. العميل بيحوّلك فلوسك عليها' : '💳 لو ليك فلوس راجعة من السواق، هيحوّلهالك عليه'}</p>`;
+// سواق مسجّل من قبل الخانة دي
+const walNag = () => S.me.role === 'driver' && !S.me.wallet ? '<div class="card push"><b>💳 اكتب رقم محفظتك الإلكترونية</b><p class="sub">العميل بيحوّلك عليه. لحد ما تكتبه، التحويلات بتروح على رقم موبايلك</p><button class="btn" data-act="edit-me">اكتب رقم المحفظة</button></div>' : '';
 function onboard() {
   if (S.f.join == null) { const p = getPick(); if (p) { S.f.join = p === 'client' ? 'client' : 'driver'; S.f.rtype = p === 'car' ? 'car' : 'moto'; } }
   const join = !S.editMe && (S.cView === 'join' || S.f.join === 'driver');
@@ -817,7 +831,8 @@ function onboard() {
   <h2>${S.editMe ? '✏️ عدّل بياناتك' : S.cView === 'join' ? 'اشتغل معانا كسواق' : 'كمّل بياناتك'}</h2><p class="sub">${S.editMe ? 'غيّر اللي محتاجه ودوس حفظ. بياناتك الشخصية محدش بيشوفها غير إدارة وديها' : S.cView === 'join' ? 'ابعت بياناتك وصورك، والأدمن هيراجعها' : 'مرة واحدة بس. بياناتك الشخصية محدش بيشوفها غير إدارة وديها، والسواق أو العميل بيشوف اسمك ورقمك بس'}</p>
   ${confirmBox}
   <label for="name">الاسم ثلاثي على الأقل</label><input id="name" autocomplete="name" placeholder="مثلاً: محمد أحمد علي" value="${fv('name', S.me.name || '')}">
-  <label for="phone">رقم الموبايل</label><input id="phone" type="tel" dir="ltr" autocomplete="tel" value="${fv('phone', S.me.phone || '')}" placeholder="01xxxxxxxxx">
+  <label for="phone">رقم الموبايل</label><input id="phone" type="tel" dir="ltr" autocomplete="tel" value="${fv('phone', S.me.phone || '')}" placeholder="01xxxxxxxxx"><p class="hint" style="text-align:start">📞 لازم يكون شغال وبيستقبل مكالمات، علشان ${join || S.me.role === 'driver' ? 'العميل' : 'السواق'} يقدر يكلّمك</p>
+  ${walField(join || S.me.role === 'driver')}
   ${bdField()}
   <label>النوع</label><div class="seg"><button data-gender="male" aria-pressed="${g === 'male'}">ذكر</button><button data-gender="female" aria-pressed="${g === 'female'}">أنثى</button></div>
   <label for="area">ساكن فين؟</label><input id="area" value="${fv('area', P.area || '')}" placeholder="اسم المدينة أو القرية">
@@ -946,7 +961,7 @@ function deliverBox(q) {
   if (q.delivered_at) return '<p class="tag ok">✅ أكدت التسليم، مستنيين العميل يأكد. لو ماردّش خلال ساعتين المشوار هيتقفل لوحده</p>';
   const p = S.f.dpay || q.pay;
   return `<div class="card push" style="margin:12px 0">${q.received_at ? '<p class="tag ok">العميل أكد إنه استلم ودفع</p>' : ''}
-    <label>${backNow(q) > 0 && !q.back_status ? `رجّع للعميل ${money(backNow(q))} كاش، لأن الحاجات أرخص من المقدم` : due <= 0 ? 'الحساب كله اتدفع مقدم ✅' : `استلم ${money(due)} من ${third ? 'المستلم' : 'العميل'}، دفعهم إزاي؟`}</label>${due > 0 ? `<div class="seg"><button data-dpay="cash" aria-pressed="${p === 'cash'}">كاش</button><button data-dpay="vf" aria-pressed="${p === 'vf'}">فودافون كاش</button></div>` : ''}
+    <label>${backNow(q) > 0 && !q.back_status ? `رجّع للعميل ${money(backNow(q))} كاش، لأن الحاجات أرخص من المقدم` : due <= 0 ? 'الحساب كله اتدفع مقدم ✅' : `استلم ${money(due)} من ${third ? 'المستلم' : 'العميل'}، دفعهم إزاي؟`}</label>${due > 0 ? `<div class="seg"><button data-dpay="cash" aria-pressed="${p === 'cash'}">كاش</button><button data-dpay="vf" aria-pressed="${p === 'vf'}">محفظة إلكترونية</button></div>` : ''}
     ${starsPick('قيّم العميل')}
     <button class="btn" data-act="deliver" ${S.f.stars ? '' : 'disabled'}>${car ? 'المشوار خلص ✅' : q.return_at ? 'رجّعت الحاجة واستلمت الفلوس ✅' : due > 0 ? 'سلّمت واستلمت الفلوس ✅' : 'سلّمت الطلب ✅'}</button>${due > 0 ? problemBox(q) : ''}</div>`;
 }
@@ -968,10 +983,10 @@ function receiveBox(r) {
   const car = r.kind === 'car', send = r.mode === 'send' && !car, third = r.payer === 'receiver' && !r.return_at;
   if (r.received_at) return `<div class="card"><p class="tag ok">✅ أكدت، مستنيين السواق يأكد هو كمان</p></div>`;
   if (send && !r.delivered_at && !r.return_at) return '';
-  const p = S.f.cpayx || r.pay, due = dueNow(r), legacy = legacyVf(r), num = legacy ? S.settings.vf_number : (r.driver?.phone || '');
+  const p = S.f.cpayx || r.pay, due = dueNow(r), legacy = legacyVf(r), num = legacy ? S.settings.vf_number : payTo(r.driver);
   const pay = third ? `<p class="tag">المستلم بيدفع ${money(due)} للسواق</p>` : backNow(r) > 0 && !r.back_status ? `<p class="tag ok">✅ مفيش حاجة تدفعها. استلم من السواق ${money(backNow(r))} كاش</p>` : due <= 0 ? '<p class="tag ok">✅ الحساب كله اتدفع مقدم</p>'
-    : `<label>${r.dep_amount != null ? 'فاضل عليك' : 'الحساب'} ${money(due)}، دفعتهم إزاي؟</label><div class="seg"><button data-cpayx="cash" aria-pressed="${p === 'cash'}">كاش</button><button data-cpayx="vf" aria-pressed="${p === 'vf'}">فودافون كاش</button></div>
-      ${p === 'vf' ? `<div class="vf">حوّل على الرقم ده:<div class="num" dir="ltr">${esc(num)}</div><button class="btn sm alt" data-act="copy" data-t="${esc(num)}">انسخ الرقم</button></div>${ussd(num, due)}<label for="ref2">رقم العملية من رسالة فودافون</label><input id="ref2" inputmode="numeric" value="${fv('ref2', r.vf_ref || '')}">` : ''}`;
+    : `<label>${r.dep_amount != null ? 'فاضل عليك' : 'الحساب'} ${money(due)}، دفعتهم إزاي؟</label><div class="seg"><button data-cpayx="cash" aria-pressed="${p === 'cash'}">كاش</button><button data-cpayx="vf" aria-pressed="${p === 'vf'}">محفظة إلكترونية</button></div>
+      ${p === 'vf' ? `<div class="vf">حوّل على الرقم ده:<div class="num" dir="ltr">${esc(num)}</div><button class="btn sm alt" data-act="copy" data-t="${esc(num)}">انسخ الرقم</button></div>${ussd(num, due)}<label for="ref2">رقم العملية من رسالة التحويل</label><input id="ref2" inputmode="numeric" value="${fv('ref2', r.vf_ref || '')}">` : ''}`;
   return `<div class="card push"><b>${car ? 'المشوار خلص؟' : r.return_at ? 'الحاجة رجعتلك؟' : send ? 'الحاجة وصلت للمستلم؟' : 'استلمت الطلب؟'}</b>${r.delivered_at ? '<p class="sub">السواق بيقول إنه سلّم. لو ماردّتش خلال ساعتين المشوار هيتقفل على إنه وصل</p>' : ''}
     ${pay}${starsPick('قيّم السواق')}
     <button class="btn" data-act="receive" ${S.f.stars ? '' : 'disabled'}>${car ? 'المشوار خلص ✅' : send && !r.return_at ? 'أيوه، وصلت ✅' : 'استلمت ✅'}</button>${r.delivered_at ? problemBox(r) : ''}</div>`;
@@ -1199,7 +1214,7 @@ function heldAdmin() {
   const l = S.held || []; if (!l.length) return '';
   const T = {not_received: 'العميل بيقول الطلب موصلوش', not_paid: 'السواق بيقول ماستلمش الفلوس', stuck: 'محدش أكد إن المشوار خلص'};
   return `<div class="card bad-card"><h3>⚖️ خلافات مستنية قرارك (${l.length})</h3><p class="sub">كلّم الطرفين الأول، وبعدها اقفل المشوار</p>${l.map(r => { const b = (h, t, c) => `<button class="btn sm ${c}" data-act="a-close" data-id="${esc(r.id)}" data-how="${h}">${t}</button>`;
-    return aRow(r, `<span class="tag bad">${T[r.dispute] || ''}</span> <small>${esc(r.dispute_note || '')} · ${when(r.dispute_at)}</small>`, b('cash', 'وصل واتدفع كاش', '') + b('vf', 'وصل، فودافون كاش', 'alt') + b('cancel_d', 'الغيه، السواق غلطان', 'bad') + b('cancel_c', 'الغيه، العميل غلطان', 'bad')); }).join('')}</div>`;
+    return aRow(r, `<span class="tag bad">${T[r.dispute] || ''}</span> <small>${esc(r.dispute_note || '')} · ${when(r.dispute_at)}</small>`, b('cash', 'وصل واتدفع كاش', '') + b('vf', 'وصل، محفظة إلكترونية', 'alt') + b('cancel_d', 'الغيه، السواق غلطان', 'bad') + b('cancel_c', 'الغيه، العميل غلطان', 'bad')); }).join('')}</div>`;
 }
 function heldNag() {
   const n = (S.held || []).length;
@@ -1275,7 +1290,7 @@ function client() {
 // أجزاء ثابتة بتقسّم أي شاشة: سيكشن بعنوان وأيقونة، وخطوة مرقّمة في الفورم
 const blk = (ic, t, body) => body ? `<section class="blk"><h4 class="blk-h"><span aria-hidden="true">${ic}</span>${t}</h4>${body}</section>` : '';
 const stp = (n, t, body, opt) => `<section class="stp"><div class="stp-h"><i>${n}</i><b>${t}</b>${opt ? '<small>اختياري</small>' : ''}</div>${body}</section>`;
-const paySeg = k => `<label>هتدفع إزاي؟</label><div class="seg"><button data-cp="${k}" data-v="cash" aria-pressed="${S.f[k] !== 'vf'}">💵 كاش للسواق</button><button data-cp="${k}" data-v="vf" aria-pressed="${S.f[k] === 'vf'}">📱 فودافون كاش للسواق</button></div>`;
+const paySeg = k => `<label>هتدفع إزاي؟</label><div class="seg"><button data-cp="${k}" data-v="cash" aria-pressed="${S.f[k] !== 'vf'}">💵 كاش للسواق</button><button data-cp="${k}" data-v="vf" aria-pressed="${S.f[k] === 'vf'}">📱 محفظة إلكترونية</button></div>`;
 // ---------- الدور على مين؟ ليبل واحد للطرفين، بيتحسب بنفس الطريقة عند الاتنين ----------
 const noReply = (r, t) => !S.updates.some(u => u.author_id === r.client_id && new Date(u.created_at) > new Date(t)); // العميل ماردّش من ساعتها
 const nfWait = r => { if (r.stage !== 1 || !r.nf_at) return false; const nf = S.updates.filter(u => u.author_id === r.driver_id && (u.text || '').startsWith('🔎')).pop(); return !!nf && noReply(r, nf.created_at); };
@@ -1343,7 +1358,7 @@ const MISS = {call: 'كلّمني الأول', alt: 'هات بديل قريب م
 const localDT = d => new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 const stopsSum = () => { let t = 0; for (let i = 0; i < rowsN('nst'); i++) t += Math.max(0, +S.f['sc' + i] || 0); return t; };
 const xBtn = (k, i, l) => `<button class="x" data-rdel="${k}" data-i="${i}" aria-label="${l}">✕</button>`;
-// تمن الحاجات أكتر من الحد: العميل يحوّله للسواق فودافون كاش قبل ما يشتري، والسواق يأكد إنه وصله
+// تمن الحاجات أكتر من الحد: العميل يحوّله للسواق محفظة إلكترونية قبل ما يشتري، والسواق يأكد إنه وصله
 // العميل براحته: يحوّل نص تمن الحاجات + التوصيل، أو الحساب كله. والباقي كاش عند الاستلام
 // الحاجات + التوصيل − المقدم. التمن الفعلي أول ما السواق يشتري، وقبلها التقريبي
 const legacyVf = r => r.pay === 'vf' && !r.vf_direct;
@@ -1370,32 +1385,32 @@ function billBox(r, drv) {
   const row = (l, v, c) => `<div${c ? ` class="${c}"` : ''}><span>${l}</span><b>${v}</b></div>`;
   const base = goodsBase(r), more = moreOf(r);
   return `<div class="bill">${more > 0 ? row('الحاجات <small>(المتوقع)</small>', money(base)) + row('➕ زيادة في التمن', money(more), 'more') : row(`الحاجات <small>${real ? '(التمن الفعلي)' : '(تقريباً)'}</small>`, money(goods(r)))}${legacyVf(r) ? '' : row('التوصيل', money(cTot(r.price, r)))}
-    ${row('الإجمالي', money(depTotal(r)), 'sumr')}${dep ? row(`${drv ? (r.deposit_ok ? 'استلمت' : 'العميل حوّل') : 'حوّلت'} ${depWhat(r) || 'مقدم'} فودافون كاش${r.deposit_ok ? ' ✅' : ' <small>(لسه متأكدش)</small>'}`, money(r.dep_amount)) : ''}
+    ${row('الإجمالي', money(depTotal(r)), 'sumr')}${dep ? row(`${drv ? (r.deposit_ok ? 'استلمت' : 'العميل حوّل') : 'حوّلت'} ${depWhat(r) || 'مقدم'} على المحفظة${r.deposit_ok ? ' ✅' : ' <small>(لسه متأكدش)</small>'}`, money(r.dep_amount)) : ''}
     ${back > 0 ? row(r.back_status ? BACK_ROW[r.back_status][drv ? 0 : 1] : drv ? 'رجّع للعميل كاش' : 'السواق يرجّعلك كاش', money(back), 'due') : row(drv ? 'هتستلم من العميل' : 'هتدفع عند الاستلام', money(due), 'due')}</div>
     ${img ? `<a class="btn sm alt" href="${esc(S.urls[img.img_path])}" target="_blank" rel="noopener">🧾 شوف صورة الفاتورة</a>` : ''}
     ${real ? '' : `<p class="hint" style="text-align:start">${drv ? `لو التمن طلع أكتر من ${money(buyCap(r))} لازم العميل يوافق قبل ما تشتري` : `الحساب النهائي بالتمن الفعلي اللي في الفاتورة. لو زاد عن ${money(buyCap(r))} السواق هيسألك قبل ما يشتري`}</p>`}`;
 }
-// باقي المقدم (5 ج فأكتر): كاش أو فودافون والعميل يأكد، أو العميل يسيبه للسواق
+// باقي المقدم (5 ج فأكتر): كاش أو على المحفظة والعميل يأكد، أو العميل يسيبه للسواق
 const BACK_ROW = {ask: ['رجّع للعميل', 'السواق يرجّعلك'], want: ['رجّع للعميل', 'السواق يرجّعلك'], denied: ['العميل بيقول الباقي موصلوش', 'الباقي لسه موصلكش'], sent: ['رجّعت للعميل، مستني يأكد', 'السواق بيقول رجّعلك'], ok: ['الباقي وصل للعميل ✅', 'الباقي وصلك ✅'], tip: ['العميل سابلك الباقي 🎁', 'سبت الباقي للسواق 🎁']};
-const backHow = r => r.back_way === 'vf' ? 'فودافون كاش' : 'كاش';
+const backHow = r => r.back_way === 'vf' ? 'محفظة إلكترونية' : 'كاش';
 const backTxt = r => !r.back_status ? '' : r.back_status === 'ok' ? `الباقي ${money(r.back_amt)} رجع ${backHow(r)} ✅` : r.back_status === 'tip' ? `الباقي ${money(r.back_amt)} اتساب للسواق 🎁` : `الباقي ${money(r.back_amt)} لسه متأكدش`;
 function backBox(r, drv) {
   const s = r.back_status, amt = money(r.back_amt), id = esc(r.id); if (!s) return '';
   const old = r.status === 'done' ? `<p class="hint" style="text-align:start">مشوار «${esc(r.what || '')}»</p>` : '';
   if (s === 'ok' || s === 'tip') return `<p class="tag ok">${BACK_ROW[s][drv ? 0 : 1]}: ${amt}${s === 'ok' ? ' ' + backHow(r) : ''}</p>`;
   if (!drv) {
-    if (s === 'sent') return `<div class="card push"><b>💸 السواق بيقول رجّعلك الباقي ${amt} ${backHow(r)}</b>${old}${r.back_ref ? `<p class="sub">رقم العملية <b dir="ltr">${esc(r.back_ref)}</b>. اتأكد من رسالة فودافون كاش الأول</p>` : ''}<div class="row"><button class="btn" data-act="back-yes" data-id="${id}">وصلني ✅</button><button class="btn bad" data-act="back-no" data-id="${id}">موصلنيش ❌</button></div></div>`;
+    if (s === 'sent') return `<div class="card push"><b>💸 السواق بيقول رجّعلك الباقي ${amt} ${backHow(r)}</b>${old}${r.back_ref ? `<p class="sub">رقم العملية <b dir="ltr">${esc(r.back_ref)}</b>. اتأكد من رسالة التحويل الأول</p>` : ''}<div class="row"><button class="btn" data-act="back-yes" data-id="${id}">وصلني ✅</button><button class="btn bad" data-act="back-no" data-id="${id}">موصلنيش ❌</button></div></div>`;
     if (s === 'denied') return `<div class="card"><p class="tag warn">🔎 قلت إن الباقي ${amt} موصلكش، والإدارة بتراجع</p>${old}${callLink(r.driver?.phone, 'اتصل بالسواق')}</div>`;
-    return `<div class="card push"><b>💵 ليك باقي ${amt} عند السواق</b>${old}<p class="sub">${s === 'ask' ? 'الحاجات طلعت أرخص من اللي حوّلته. عاوز الباقي ولا تسيبه للسواق؟' : 'السواق هيرجّعهولك كاش أو فودافون كاش. أول ما يوصلك هنسألك تأكّد'}</p>
+    return `<div class="card push"><b>💵 ليك باقي ${amt} عند السواق</b>${old}<p class="sub">${s === 'ask' ? 'الحاجات طلعت أرخص من اللي حوّلته. عاوز الباقي ولا تسيبه للسواق؟' : 'السواق هيرجّعهولك كاش أو على المحفظة. أول ما يوصلك هنسألك تأكّد'}</p>
       ${s === 'ask' ? `<button class="btn" data-act="back-want" data-id="${id}">عاوز الباقي يرجعلي</button>` : callLink(r.driver?.phone, 'اتصل بالسواق')}<button class="btn alt" data-act="back-tip" data-id="${id}">🎁 مسامح، سيبه للسواق</button></div>`;
   }
   if (s === 'sent') return `<div class="card"><p class="tag">⏳ رجّعت الباقي ${amt} ${backHow(r)}، مستنيين العميل يأكد</p>${old}</div>`;
-  const ph = r.client?.phone || '';
+  const ph = payTo(r.client);
   return `<div class="card push" style="margin:12px 0"><b>💵 رجّع للعميل الباقي ${amt}</b>${old}${s === 'denied' ? '<p class="tag bad">❌ العميل بيقول الباقي موصلوش، والإدارة بتراجع</p>' : ''}
     <p class="sub">${s === 'ask' ? 'العميل لسه ماختارش ياخده ولا يسيبهولك. لو معاك فكة اديهاله وانت بتسلّم' : `العميل عاوز الباقي. اديهوله كاش أو حوّله${r.status === 'done' ? '، علشان تقدر تاخد طلبات جديدة' : ''}`}</p>
     <button class="btn" data-act="back-cash" data-id="${id}">اديتهوله كاش ✅</button>
-    ${ph && s !== 'ask' ? `<details class="ns" data-fold="bvf" ${(S.folds || {}).bvf ? 'open' : ''}><summary>هحوّله فودافون كاش</summary><div class="vf">رقم العميل:<div class="num" dir="ltr">${esc(ph)}</div><button class="btn sm alt" data-act="copy" data-t="${esc(ph)}">انسخ الرقم</button></div>${ussd(ph, +r.back_amt)}
-    <label for="bref-${id}">بعد ما تحوّل اكتب رقم العملية</label><div class="row"><input id="bref-${id}" inputmode="numeric" maxlength="40" value="${fv('bref-' + r.id)}" placeholder="من رسالة فودافون كاش"><button class="btn sm" data-act="back-vf" data-id="${id}" style="flex:0 0 auto">حوّلته ✅</button></div></details>` : ''}</div>`;
+    ${ph && s !== 'ask' ? `<details class="ns" data-fold="bvf" ${(S.folds || {}).bvf ? 'open' : ''}><summary>هحوّله على محفظته</summary><div class="vf">رقم العميل:<div class="num" dir="ltr">${esc(ph)}</div><button class="btn sm alt" data-act="copy" data-t="${esc(ph)}">انسخ الرقم</button></div>${ussd(ph, +r.back_amt)}
+    <label for="bref-${id}">بعد ما تحوّل اكتب رقم العملية</label><div class="row"><input id="bref-${id}" inputmode="numeric" maxlength="40" value="${fv('bref-' + r.id)}" placeholder="من رسالة التحويل"><button class="btn sm" data-act="back-vf" data-id="${id}" style="flex:0 0 auto">حوّلته ✅</button></div></details>` : ''}</div>`;
 }
 const backCards = drv => (S.backs || []).map(r => backBox(r, drv)).join('');
 // السواق: يكتب التمن الفعلي ويصوّر الفاتورة، ولو التمن عالي يسأل العميل الأول
@@ -1477,7 +1492,7 @@ function cancelBox(r) {
   const full = gone || (drv && !free), cf = cxFee(r), hasDep = r.dep_amount != null && !r.dep_denied, amt = full ? +r.dep_amount : Math.max(0, r2(r.dep_amount - fee - (hasDep ? cf : 0)));
   const back = r.dep_amount == null ? '' : drv ? `هترجّع للعميل <b>${money(amt)}</b>. ` : `السواق هيرجّعلك <b>${money(amt)}</b>${full ? ' (المقدم كامل)' : ` (المقدم ناقص ${cf && hasDep ? `التوصيل ${money(cf)} و` : ''}${money(fee)} مصاريف التحويل)`}. `;
   return `<details class="ns" id="cx" ${S.cxOpen ? 'open' : ''}><summary>عاوز تلغي المشوار؟</summary>
-    ${cf ? `<p class="note">${drv ? `العميل عليه توصيلتك <b>${money(cf)}</b>${hasDep ? '، هتخصمها من المقدم' : '، وهتلاقيه في «فلوسي» تحت «عملاء عليهم فلوس»'}` : `السواق راح فعلاً، فعليك التوصيل <b>${money(cf)}</b> لو لغيت. ${hasDep ? 'هيتخصم من المقدم' : 'تدفعه كاش أو فودافون كاش'}`}</p>` : ''}<p class="sub">${back}${free ? 'الإلغاء ده مش هيتحسب عليك إنذار' : `كل ${mx} إلغاءات في الشهر بإنذار، وإنذارين يوقفوا الحساب`}</p>
+    ${cf ? `<p class="note">${drv ? `العميل عليه توصيلتك <b>${money(cf)}</b>${hasDep ? '، هتخصمها من المقدم' : '، وهتلاقيه في «عليهم فلوس» في الشريط اللي تحت'}` : `السواق راح فعلاً، فعليك التوصيل <b>${money(cf)}</b> لو لغيت. ${hasDep ? 'هيتخصم من المقدم' : 'تدفعه كاش أو على المحفظة'}`}</p>` : ''}<p class="sub">${back}${free ? 'الإلغاء ده مش هيتحسب عليك إنذار' : `كل ${mx} إلغاءات في الشهر بإنذار، وإنذارين يوقفوا الحساب`}</p>
     <label for="cxwhy">سبب الإلغاء (${drv ? 'العميل' : 'السواق'} هيشوفه)</label><input id="cxwhy" maxlength="200" value="${fv('cxwhy')}" placeholder="${drv ? 'مثلاً: الموتوسيكل عطل' : 'مثلاً: مبقتش محتاج الطلب'}">
     <button class="btn bad" data-act="cancel-trip">الغي المشوار</button></details>`;
 }
@@ -1489,28 +1504,28 @@ function cxCard() {
   const r = S.lastCx; if (!r || localStorage.getItem(CXK) === r.id) return '';
   const drv = S.me.role === 'driver';
   return `<div class="card bad-card"><b>${r.closed_by === 'auto' ? 'طلبك اتقفل لأنه محصلش عليه اتفاق' : r.closed_by === 'admin' ? 'الإدارة لغت المشوار' : r.no_show ? 'السواق قفل المشوار لأنه معرفش يوصلك' : drv ? 'العميل لغى المشوار' : 'السواق لغى المشوار'}</b>
-    <p class="sub" style="margin:4px 0 10px">${esc(r.from_text)} ← ${esc(r.to_text)}${r.cancel_reason || r.no_show_note ? `<br>السبب: ${esc(r.cancel_reason || r.no_show_note)}` : ''}${drv && r.cancel_fee > 0 && !r.no_show ? `<br><b>ليك توصيلتك ${money(r.cancel_fee)}</b>${r.owe_status ? '، هتلاقيها في «فلوسي»' : '، خدها من المقدم'}` : ''}</p><button class="btn sm alt" data-act="cx-seen" data-id="${esc(r.id)}">تمام</button></div>`;
+    <p class="sub" style="margin:4px 0 10px">${esc(r.from_text)} ← ${esc(r.to_text)}${r.cancel_reason || r.no_show_note ? `<br>السبب: ${esc(r.cancel_reason || r.no_show_note)}` : ''}${drv && r.cancel_fee > 0 && !r.no_show ? `<br><b>ليك توصيلتك ${money(r.cancel_fee)}</b>${r.owe_status ? '، هتلاقيها في «عليهم فلوس» تحت' : '، خدها من المقدم'}` : ''}</p><button class="btn sm alt" data-act="cx-seen" data-id="${esc(r.id)}">تمام</button></div>`;
 }
 // العميل: المقدم بتاعه فين
 // العميل عليه فلوس لسواق: يدفعها وبعدها يطلب عادي
 const oweStop = () => (S.owes || []).some(r => r.owe_status !== 'sent' || minsSince(r.owe_sent_at) < 1440);
 function oweCli() {
   return (S.owes || []).map(r => {
-    const n = esc(r.driver?.name || ''), id = esc(r.id), ph = r.driver?.phone || '', amt = +r.owe_amt;
+    const n = esc(r.driver?.name || ''), id = esc(r.id), ph = payTo(r.driver), amt = +r.owe_amt;
     if (r.owe_status === 'sent') return `<div class="card"><p class="tag">⏳ مستنيين السواق ${n} يأكد إن ${money(amt)} وصلته</p><p class="sub" style="margin:8px 0 0">أول ما يأكد تقدر تطلب عادي. ولو ماردّش خلال 24 ساعة هنفتحلك الطلب</p></div>`;
     return `<div class="card push"><b>💰 عليك ${money(amt)} للسواق ${n}</b>
       ${r.owe_status === 'denied' ? '<p class="tag bad">❌ السواق بيقول الفلوس موصلتوش. راجع رقم العملية وابعته تاني</p>' : ''}
       <p class="sub">${r.no_show ? '' : `السواق راح يجيب «${esc(r.what || 'الطلب')}» والمشوار اتلغى، فده تمن التوصيل. <b>أول ما تدفع والسواق يأكد، تقدر تطلب تاني</b>`}${!r.no_show ? '' : `السواق اشترالك «${esc(r.what || 'الطلب')}» ووصلك ومردّتش عليه. ${r.owe_kept ? 'المبلغ ده تمن الحاجات والتوصيل' : 'الحاجات رجعت للمحل، والمبلغ ده تمن التوصيل بس'}. <b>أول ما تدفع والسواق يأكد، تقدر تطلب تاني</b>`}</p>
       ${r.owe_way === 'cash' ? '<p class="tag ok">💵 السواق عرف إنك هتدفع كاش. كلّمه واتفقوا</p>' : `<button class="btn" data-act="owe-cash" data-id="${id}">💵 هدفعهم كاش للسواق</button>`}
-      <div class="vf">أو حوّلهم على رقم السواق فودافون كاش:<div class="num" dir="ltr">${esc(ph)}</div><button class="btn sm alt" data-act="copy" data-t="${esc(ph)}">انسخ الرقم</button></div>${ussd(ph, amt)}
-      <label for="oref-${id}">بعد ما تحوّل اكتب رقم العملية</label><div class="row"><input id="oref-${id}" inputmode="numeric" maxlength="40" value="${fv('oref-' + r.id)}" placeholder="من رسالة فودافون كاش"><button class="btn sm" data-act="owe-paid" data-id="${id}" style="flex:0 0 auto">دفعت ✅</button></div>
-      ${callLink(ph, 'اتصل بالسواق')}${adminWa('المبلغ غلط؟ كلّم الإدارة واتساب')}</div>`;
+      <div class="vf">أو حوّلهم على محفظة السواق:<div class="num" dir="ltr">${esc(ph)}</div><button class="btn sm alt" data-act="copy" data-t="${esc(ph)}">انسخ الرقم</button></div>${ussd(ph, amt)}
+      <label for="oref-${id}">بعد ما تحوّل اكتب رقم العملية</label><div class="row"><input id="oref-${id}" inputmode="numeric" maxlength="40" value="${fv('oref-' + r.id)}" placeholder="من رسالة التحويل"><button class="btn sm" data-act="owe-paid" data-id="${id}" style="flex:0 0 auto">دفعت ✅</button></div>
+      ${callLink(r.driver?.phone, 'اتصل بالسواق')}${adminWa('المبلغ غلط؟ كلّم الإدارة واتساب')}</div>`;
   }).join('');
 }
 function clientRefunds() {
   return (S.refunds || []).map(r => {
     const st = r.refund_status, n = esc(r.driver?.name || ''), amt = money(r.refund_due);
-    if (st === 'sent') return `<div class="card push"><b>💸 السواق ${n} بيقول رجّعلك ${money(r.refund_amount)}</b><p class="sub">رقم العملية <b dir="ltr">${esc(r.refund_ref)}</b>. اتأكد من رسالة فودافون كاش الأول</p><div class="row"><button class="btn" data-act="ref-yes" data-id="${esc(r.id)}">وصلتني ✅</button><button class="btn bad" data-act="ref-no" data-id="${esc(r.id)}">موصلتش ❌</button></div></div>`;
+    if (st === 'sent') return `<div class="card push"><b>💸 السواق ${n} بيقول رجّعلك ${money(r.refund_amount)}</b><p class="sub">رقم العملية <b dir="ltr">${esc(r.refund_ref)}</b>. اتأكد من رسالة التحويل الأول</p><div class="row"><button class="btn" data-act="ref-yes" data-id="${esc(r.id)}">وصلتني ✅</button><button class="btn bad" data-act="ref-no" data-id="${esc(r.id)}">موصلتش ❌</button></div></div>`;
     return `<div class="card push"><b>💸 المقدم بتاعك: ${money(r.dep_amount)}</b><p class="sub">${st === 'due' ? `السواق ${n} عليه يرجّعلك <b>${amt}</b>${+r.refund_due < +r.dep_amount ? (r.no_show ? ' (المقدم ناقص اللي عليك في المشوار)' : r.cancel_fee > 0 && !r.owe_status ? ` (المقدم ناقص التوصيل ${money(r.cancel_fee)} ومصاريف التحويل، لأن السواق راح فعلاً)` : ' (المقدم ناقص مصاريف التحويل)') : ''}، ومش هيقدر ياخد طلبات جديدة غير لما يرجّعهم` : st === 'denied' ? `قلت إن الفلوس موصلتكش. السواق ${n} متوقف عن الطلبات الجديدة لحد ما الموضوع يتحل، والإدارة بتراجع` : 'الإدارة بتراجع الموضوع وهتبلّغك بالقرار'}</p>
       ${st === 'review' ? adminWa('كلّم الإدارة واتساب') : callLink(r.driver?.phone, 'اتصل بالسواق')}</div>`;
   }).join('');
@@ -1527,16 +1542,16 @@ function depBox(r, d) {
     <button data-dhalf="full"><span><b>هحوّل الفلوس كلها</b><b>${money(tot)}</b></span><small>${del ? 'الحاجات والتوصيل' : 'تمن الحاجات كله'}. ولو تمن الفاتورة اختلف، الفرق بيتحاسب عند الاستلام</small></button></div></div>`;
   const s = (n, t, b) => `<div class="ds"><i>${n}</i><div><b>${t}</b>${b}</div></div>`;
   return `<div class="card push dep"><button class="back" data-dhalf="">→ رجوع، أغيّر المبلغ</button><h3>هتحوّل ${half ? 'نص الفلوس' : 'الفلوس كلها'}: ${money(amt)}</h3>${warn}
-    ${s(1, `حوّل ${money(amt)} فودافون كاش على رقم السواق`, `<div class="num" dir="ltr">${esc(d.phone || '')}</div>${ussd(d.phone, amt)}<button class="btn alt" data-act="copy" data-t="${esc(d.phone || '')}">انسخ الرقم</button>${half ? `<p class="sub">والباقي ${money(r2(tot - amt))} لما الطلب يوصلك</p>` : ''}`)}
-    ${s(2, 'اكتب رقم العملية', `<p class="sub">هتلاقيه في رسالة فودافون اللي جاتلك</p><input id="dref" dir="ltr" maxlength="40" inputmode="numeric" value="${fv('dref')}" aria-label="رقم عملية التحويل">`)}
+    ${s(1, `حوّل ${money(amt)} على محفظة السواق`, `<div class="num" dir="ltr">${esc(payTo(d))}</div><button class="btn alt" data-act="copy" data-t="${esc(payTo(d))}">انسخ الرقم</button>${ussd(payTo(d), amt)}${ANYW}${half ? `<p class="sub">والباقي ${money(r2(tot - amt))} لما الطلب يوصلك</p>` : ''}`)}
+    ${s(2, 'اكتب رقم العملية', `<p class="sub">هتلاقيه في رسالة التحويل اللي جاتلك</p><input id="dref" dir="ltr" maxlength="40" inputmode="numeric" value="${fv('dref')}" aria-label="رقم عملية التحويل">`)}
     ${s(3, 'بلّغ السواق', `<button class="btn" data-act="dep-sent">حوّلت ${money(amt)} ✅</button>`)}</div>`;
 }
-// الدفع عند العميل (فودافون كاش بيروح للسواق نفسه)
+// الدفع عند العميل (محفظة إلكترونية بيروح للسواق نفسه)
 function payBox2(r) {
   const T = cTot(r.price, r), g = hasGoods(r);
-  if (r.status === 'accepted') return `<div class="card"><h3>${g ? 'حساب الطلب' : 'الدفع'}</h3>${g ? billBox(r, false) + (dueNow(r) > 0 ? `<p class="sub" style="margin:0">${r.pay === 'vf' ? 'هتحوّلهم فودافون كاش للسواق على رقمه (هيظهرلك بعد ما يشتري)' : 'هتدفعهم كاش للسواق'} لما الطلب يوصلك</p>` : '')
-    : `<p class="sub" style="margin:0">${r.pay === 'vf' ? `هتحوّل <b>${money(T)}</b> فودافون كاش للسواق على رقمه لما يوصلك (رقمه هيظهرلك وقتها)` : `هتدفع <b>${money(T)}</b> كاش للسواق لما تستلم`}</p>`}</div>`;
-  return `<div class="card"><h3>الدفع</h3><p class="sub" style="margin:0">الحساب <b>${money(billTot(r))}</b> اتدفع ${r.pay === 'vf' ? 'فودافون كاش للسواق' : 'كاش للسواق'}${r.dep_amount != null ? ` (وحوّلت ${money(r.dep_amount)} مقدم)` : ''}</p>${r.status === 'done' ? '<button class="btn" data-act="reload">تمام</button>' : ''}</div>`;
+  if (r.status === 'accepted') return `<div class="card"><h3>${g ? 'حساب الطلب' : 'الدفع'}</h3>${g ? billBox(r, false) + (dueNow(r) > 0 ? `<p class="sub" style="margin:0">${r.pay === 'vf' ? 'هتحوّلهم على محفظة السواق (هيظهرلك بعد ما يشتري)' : 'هتدفعهم كاش للسواق'} لما الطلب يوصلك</p>` : '')
+    : `<p class="sub" style="margin:0">${r.pay === 'vf' ? `هتحوّل <b>${money(T)}</b> على محفظة السواق لما يوصلك (رقمها هيظهرلك وقتها)` : `هتدفع <b>${money(T)}</b> كاش للسواق لما تستلم`}</p>`}</div>`;
+  return `<div class="card"><h3>الدفع</h3><p class="sub" style="margin:0">الحساب <b>${money(billTot(r))}</b> اتدفع ${r.pay === 'vf' ? 'على محفظة السواق' : 'كاش للسواق'}${r.dep_amount != null ? ` (وحوّلت ${money(r.dep_amount)} مقدم)` : ''}</p>${r.status === 'done' ? '<button class="btn" data-act="reload">تمام</button>' : ''}</div>`;
 }
 // خانة السعر اللي العميل مقدّره، وجنبها المفروض يدفع كام بعد نسبة وديها
 function priceField(id, kind, label) {
@@ -1547,11 +1562,11 @@ function priceField(id, kind, label) {
 const payOut = (v, f) => v > 0 ? `المفروض تدفع<b>${money(cTot(v, {c_pct: f.c, d_pct: f.d}))}</b>` : `المفروض تدفع<b>—</b>`;
 function payBox(r) {
   if (!(r.pay === 'vf' && !r.vf_direct)) return payBox2(r);
-  if (r.status === 'accepted') return `<div class="card"><h3>الدفع</h3><p class="sub" style="margin:0">${r.pay === 'vf' ? `هتحوّل <b>${money(cTot(r.price, r))}</b> فودافون كاش على رقم وديها ${esc(S.settings.vf_number)}، وتكتب رقم العملية وانت بتأكد الاستلام` : `هتدفع <b>${money(cTot(r.price, r))}</b> كاش للسواق لما تستلم`}</p></div>`;
+  if (r.status === 'accepted') return `<div class="card"><h3>الدفع</h3><p class="sub" style="margin:0">${r.pay === 'vf' ? `هتحوّل <b>${money(cTot(r.price, r))}</b> على محفظة وديها ${esc(S.settings.vf_number)}، وتكتب رقم العملية وانت بتأكد الاستلام` : `هتدفع <b>${money(cTot(r.price, r))}</b> كاش للسواق لما تستلم`}</p></div>`;
   if (r.pay !== 'vf') return `<div class="card"><h3>الدفع</h3><p class="sub" style="margin:0">هتدفع <b>${money(cTot(r.price, r))}</b> كاش للسواق لما يوصل</p>${r.status === 'done' ? '<button class="btn" data-act="reload">تمام</button>' : ''}</div>`;
-  if (r.vf_ref) return `<div class="card"><h3>الدفع بفودافون كاش</h3><p class="tag ${r.paid ? 'ok' : 'warn'}">${r.paid ? 'الدفع اتأكد، شكراً' : 'رقم العملية ' + esc(r.vf_ref) + ' وصل، والأدمن هيأكد التحويل'}</p></div>`;
-  return `<div class="card"><h3>الدفع بفودافون كاش</h3><div class="vf">حوّل <b>${money(cTot(r.price, r))}</b> على الرقم ده:<div class="num">${esc(S.settings.vf_number)}</div><button class="btn sm alt" data-act="copy" data-t="${esc(S.settings.vf_number)}">انسخ الرقم</button></div>
-  <label for="ref">بعد ما تحوّل، اكتب رقم العملية من رسالة فودافون</label><input id="ref" inputmode="numeric" value="${fv('ref')}" placeholder="مثلاً 123456"><button class="btn" data-act="paid">حوّلت</button></div>`;
+  if (r.vf_ref) return `<div class="card"><h3>الدفع بمحفظة إلكترونية</h3><p class="tag ${r.paid ? 'ok' : 'warn'}">${r.paid ? 'الدفع اتأكد، شكراً' : 'رقم العملية ' + esc(r.vf_ref) + ' وصل، والأدمن هيأكد التحويل'}</p></div>`;
+  return `<div class="card"><h3>الدفع بمحفظة إلكترونية</h3><div class="vf">حوّل <b>${money(cTot(r.price, r))}</b> على الرقم ده:<div class="num">${esc(S.settings.vf_number)}</div><button class="btn sm alt" data-act="copy" data-t="${esc(S.settings.vf_number)}">انسخ الرقم</button></div>
+  <label for="ref">بعد ما تحوّل، اكتب رقم العملية من رسالة التحويل</label><input id="ref" inputmode="numeric" value="${fv('ref')}" placeholder="مثلاً 123456"><button class="btn" data-act="paid">حوّلت</button></div>`;
 }
 
 // ---------- السواق ----------
@@ -1578,11 +1593,11 @@ function trust(r) {
   return (r.c_done > 0 ? `<span class="tag ok">✅ ${r.c_done} ${r.c_done === 1 ? 'مشوار خلص' : 'مشاوير خلصت'}</span>` : '<span class="tag">🆕 عميل جديد</span>') + ' ' + t;
 }
 // العميل الجديد بيحوّل تمن الحاجة للسواق مقدم، والسواق مايشتريش غير لما الفلوس توصله
-// آخر رسالة «حوّلتلك» من العميل، علشان السواق يشوف رقم العملية ويقارنه برسالة فودافون
+// آخر رسالة «حوّلتلك» من العميل، علشان السواق يشوف رقم العملية ويقارنه برسالة التحويل
 function confirmBox(q) {
   const rest = Math.max(0, r2(depTotal(q) - (q.dep_amount || 0)));
   if (q.dep_amount == null) return '<p class="tag warn" style="margin-top:10px">⏳ العميل لسه ماحوّلش. هيجيلك إشعار لما يحوّل</p>';
-  return `<div class="card push" style="margin:12px 0">${q.dep_denied ? '<p class="tag warn">⏳ بلّغت العميل إن التحويل موصلش. لو وصلك دلوقتي أكّد</p>' : ''}${depWhat(q) ? `<p class="dwhat ${q.dep_half ? 'half' : 'all'}"><b>العميل حوّلك ${depWhat(q)}: ${money(q.dep_amount)}</b><small>${q.dep_half ? `فاضل ${money(rest)} تاخدهم لما تسلّم الطلب` : rest > 0 ? `فاضل ${money(rest)} تاخدهم لما تسلّم الطلب` : 'مش هتاخد منه حاجة عند التسليم، إلا لو تمن الفاتورة اختلف'}</small></p>` : ''}<b>وصلك ${money(q.dep_amount)} على فودافون كاش؟</b><p class="sub">رقم العملية <b dir="ltr">${esc(q.dep_ref || '')}</b>. قارنه برسالة فودافون الأول${rest > 0 && !depWhat(q) ? `. والباقي ${money(rest)} كاش عند التسليم` : ''}</p>
+  return `<div class="card push" style="margin:12px 0">${q.dep_denied ? '<p class="tag warn">⏳ بلّغت العميل إن التحويل موصلش. لو وصلك دلوقتي أكّد</p>' : ''}${depWhat(q) ? `<p class="dwhat ${q.dep_half ? 'half' : 'all'}"><b>العميل حوّلك ${depWhat(q)}: ${money(q.dep_amount)}</b><small>${q.dep_half ? `فاضل ${money(rest)} تاخدهم لما تسلّم الطلب` : rest > 0 ? `فاضل ${money(rest)} تاخدهم لما تسلّم الطلب` : 'مش هتاخد منه حاجة عند التسليم، إلا لو تمن الفاتورة اختلف'}</small></p>` : ''}<b>وصلك ${money(q.dep_amount)} على محفظتك؟</b><p class="sub">رقم العملية <b dir="ltr">${esc(q.dep_ref || '')}</b>. قارنه برسالة التحويل الأول${rest > 0 && !depWhat(q) ? `. والباقي ${money(rest)} كاش عند التسليم` : ''}</p>
     <button class="btn" data-act="confirm-client" data-amt="${esc(q.dep_amount)}">أيوه، وصلني ✅</button>${q.dep_denied ? '' : '<button class="btn bad" data-act="dep-deny">لأ، موصلنيش</button>'}</div>`;
 }
 const isBought = q => q.kind === 'moto' && (q.mode || 'bring') === 'bring' && q.stage >= 2 && q.buy_total != null;
@@ -1610,19 +1625,19 @@ const minP = () => +S.settings.min_price || 5;
 function lateBanner() {
   return isLate() ? `<div class="card bad-card"><b>⛔ مش هتقدر تقدّم على طلبات جديدة</b><p class="sub" style="margin:4px 0 0">عليك <b>${money(S.acct.owed)}</b> لوديها وميعاد تحويلهم عدّى. حوّلهم على ${esc(S.settings.vf_number)} واكتب رقم العملية في «فلوسي»، وهترجع تشتغل على طول</p></div>` : '';
 }
-// زرار بيفتح كود فودافون كاش جاهز بالرقم والمبلغ
-const ussd = (num, amt) => { const ph = String(num || '').replace(/\D/g, ''); return ph && amt > 0 ? `<a class="btn" href="tel:*9*7*${ph}*${amt}%23">📲 حوّل ${money(amt)} دلوقتي</a>` : ''; };
+// كود *9*7* بيشتغل على خطوط فودافون بس، فالزرار بيقول كده صراحة. الباقي بينسخ الرقم ويحوّل من محفظته
+const ussd = (num, amt) => { const ph = cleanNum(num); return /^010\d{8}$/.test(ph) && amt > 0 ? `<a class="btn alt" href="tel:*9*7*${ph}*${amt}%23">📲 خطك فودافون؟ حوّل ${money(amt)} من هنا</a>` : ''; };
 // حساب السواق المجمّع مع وديها: owed موجب = عليه، سالب = ليه
 function acctRow(x, adm, name) {
   const o = +x.owed || 0, key = adm ? x.driver_id : 'me', ms = +S.settings.min_settle || 50;
   const answer = `<div class="row" style="margin-top:8px"><button class="btn sm" data-act="pay-ok" data-id="${esc(x.pend_id)}">${adm ? 'استلمتها ✅' : 'وصلتني ✅'}</button><button class="btn sm bad" data-act="pay-no" data-id="${esc(x.pend_id)}">موصلتش ❌</button></div>`;
-  const form = (lbl, btn) => `<label for="pref-${esc(key)}">${lbl}</label><div class="row"><input id="pref-${esc(key)}" inputmode="numeric" maxlength="40" value="${fv('pref-' + key)}" placeholder="رقم العملية من رسالة فودافون"><button class="btn sm" data-act="pay-send" ${adm ? `data-drv="${esc(x.driver_id)}"` : ''} style="flex:0 0 auto">${btn}</button></div>`;
+  const form = (lbl, btn) => `<label for="pref-${esc(key)}">${lbl}</label><div class="row"><input id="pref-${esc(key)}" inputmode="numeric" maxlength="40" value="${fv('pref-' + key)}" placeholder="رقم العملية من رسالة التحويل"><button class="btn sm" data-act="pay-send" ${adm ? `data-drv="${esc(x.driver_id)}"` : ''} style="flex:0 0 auto">${btn}</button></div>`;
   const rej = x.rej_dir ? `<p class="tag warn">❌ ${x.rej_dir === 'to_admin' ? (adm ? 'رفضت التحويل اللي فات' : 'وديها قالت إن التحويل اللي فات موصلش') : (adm ? 'السواق قال إن التحويل اللي فات موصلوش' : 'قلت إن التحويل اللي فات موصلكش، ووديها هتراجع')}${x.rej_note ? ' · ' + esc(x.rej_note) : ''}</p>` : '';
   let body;
-  if (x.pend_id && x.pend_dir === 'to_admin') body = adm ? `<p class="pay-msg">السواق بيقول حوّل <b>${money(x.pend_amount)}</b> · رقم العملية <b dir="ltr">${esc(x.pend_ref)}</b><br><small>اتأكد من رسالة فودافون كاش قبل ما توافق</small></p>${answer}` : `<p class="tag">⏳ حوّلت ${money(x.pend_amount)} (رقم العملية ${esc(x.pend_ref)})، مستني وديها تأكد</p>`;
-  else if (x.pend_id) body = adm ? `<p class="tag">⏳ حوّلته ${money(x.pend_amount)} (رقم العملية ${esc(x.pend_ref)})، مستني السواق يأكد</p>` : `<p class="pay-msg">وديها حوّلتلك <b>${money(x.pend_amount)}</b> · رقم العملية <b dir="ltr">${esc(x.pend_ref)}</b><br><small>اتأكد إنها وصلتك على فودافون كاش</small></p>${answer}`;
+  if (x.pend_id && x.pend_dir === 'to_admin') body = adm ? `<p class="pay-msg">السواق بيقول حوّل <b>${money(x.pend_amount)}</b> · رقم العملية <b dir="ltr">${esc(x.pend_ref)}</b><br><small>اتأكد من رسالة التحويل قبل ما توافق</small></p>${answer}` : `<p class="tag">⏳ حوّلت ${money(x.pend_amount)} (رقم العملية ${esc(x.pend_ref)})، مستني وديها تأكد</p>`;
+  else if (x.pend_id) body = adm ? `<p class="tag">⏳ حوّلته ${money(x.pend_amount)} (رقم العملية ${esc(x.pend_ref)})، مستني السواق يأكد</p>` : `<p class="pay-msg">وديها حوّلتلك <b>${money(x.pend_amount)}</b> · رقم العملية <b dir="ltr">${esc(x.pend_ref)}</b><br><small>اتأكد إنها وصلتك على محفظتك</small></p>${answer}`;
   else if (o >= 1) {
-    const pay = `<div class="vf">رقم فودافون كاش بتاع وديها:<div class="num" dir="ltr">${esc(S.settings.vf_number)}</div></div>${ussd(S.settings.vf_number, o)}${form('بعد ما تحوّل اكتب رقم العملية', 'حوّلت ✅')}`;
+    const pay = `<div class="vf">محفظة وديها:<div class="num" dir="ltr">${esc(S.settings.vf_number)}</div></div>${ussd(S.settings.vf_number, o)}${form('بعد ما تحوّل اكتب رقم العملية', 'حوّلت ✅')}`;
     const soon = x.late || o >= ms || x.rej_dir;
     body = `<p class="pay-msg">${adm ? `عليه <b>${money(o)}</b> لوديها` : `عليك <b>${money(o)}</b> لوديها`}<br><small>${x.late ? '⛔ ميعاد التحويل عدّى' : `آخر ميعاد ${dueTxt(x.due_at)}، أو بعد يوم من ما يوصلوا ${money(ms)}`}</small></p>${rej}${adm ? '' : soon ? pay : `<details class="ns"><summary style="color:var(--brand)">عاوز تحوّلهم دلوقتي؟</summary>${pay}</details>`}`;
   }
@@ -1638,31 +1653,28 @@ function driverPayCard() {
 const refundOwed = () => (S.refunds || []).some(r => ['due', 'denied'].includes(r.refund_status)) || (S.backs || []).some(r => ['want', 'denied'].includes(r.back_status));
 function refundCards() {
   return (S.refunds || []).map(r => {
-    const amt = +r.refund_due, ph = r.client?.phone || '', n = esc(r.client?.name || ''), st = r.refund_status;
+    const amt = +r.refund_due, ph = payTo(r.client), n = esc(r.client?.name || ''), st = r.refund_status;
     if (st === 'sent') return `<div class="card"><p class="tag">⏳ رجّعت ${money(r.refund_amount)} للعميل ${n} (رقم العملية ${esc(r.refund_ref)})، مستنيينه يأكد</p></div>`;
     if (st === 'review') return `<div class="card"><p class="tag warn">🔎 الإدارة بتراجع مقدم العميل ${n} (${money(r.dep_amount)})، وهتبلّغك بالقرار</p></div>`;
     return `<div class="card push"><b>💸 رجّع للعميل ${n} ${money(amt)}</b>
     ${st === 'denied' ? '<p class="tag bad">❌ العميل بيقول الفلوس موصلتوش. راجع رقم العملية وابعته تاني</p>' : ''}
     <p class="sub">المشوار اتلغى بعد ما العميل حوّل ${money(r.dep_amount)} مقدم. ${amt < +r.dep_amount ? `هترجّع المقدم ناقص ${money(r2(r.dep_amount - amt))}${r.cancel_fee > 0 && !r.owe_status ? ` (توصيلتك ${money(r.cancel_fee)} ومصاريف التحويل)` : ''}` : r.cancel_fault === 'driver' ? 'هترجّع المقدم كامل، لأن الإلغاء محسوب عليك' : 'هترجّع المقدم كامل'}. <b>مش هتقدر تقدّم على طلبات جديدة غير لما ترجّعهم</b></p>
-    <div class="vf">رقم فودافون كاش بتاع العميل:<div class="num" dir="ltr">${esc(ph)}</div><button class="btn sm alt" data-act="copy" data-t="${esc(ph)}">انسخ الرقم</button></div>${ussd(ph, amt)}
-    <label for="rref-${esc(r.id)}">بعد ما ترجّعهم اكتب رقم العملية</label><div class="row"><input id="rref-${esc(r.id)}" inputmode="numeric" maxlength="40" value="${fv('rref-' + r.id)}" placeholder="من رسالة فودافون كاش"><button class="btn sm" data-act="dep-refund" data-id="${esc(r.id)}" style="flex:0 0 auto">رجّعتهم ✅</button></div>
-    ${r.deposit_ok ? '' : `<details class="ns"><summary>المقدم موصلكش أصلاً؟</summary><p class="sub">العميل كاتب رقم العملية <b dir="ltr">${esc(r.dep_ref || '')}</b>. راجع رسايل فودافون الأول، ولو مش عندك الإدارة هتراجع</p><button class="btn bad sm" data-act="never-came" data-id="${esc(r.id)}">موصلنيش، راجعوا</button></details>`}</div>`;
+    <div class="vf">محفظة العميل:<div class="num" dir="ltr">${esc(ph)}</div><button class="btn sm alt" data-act="copy" data-t="${esc(ph)}">انسخ الرقم</button></div>${ussd(ph, amt)}
+    <label for="rref-${esc(r.id)}">بعد ما ترجّعهم اكتب رقم العملية</label><div class="row"><input id="rref-${esc(r.id)}" inputmode="numeric" maxlength="40" value="${fv('rref-' + r.id)}" placeholder="من رسالة التحويل"><button class="btn sm" data-act="dep-refund" data-id="${esc(r.id)}" style="flex:0 0 auto">رجّعتهم ✅</button></div>
+    ${r.deposit_ok ? '' : `<details class="ns"><summary>المقدم موصلكش أصلاً؟</summary><p class="sub">العميل كاتب رقم العملية <b dir="ltr">${esc(r.dep_ref || '')}</b>. راجع رسايل المحفظة الأول، ولو مش عندك الإدارة هتراجع</p><button class="btn bad sm" data-act="never-came" data-id="${esc(r.id)}">موصلنيش، راجعوا</button></details>`}</div>`;
   }).join('');
 }
 // السواق ليه فلوس عند عميل مردّش
 function oweDrv(only) {
   return (S.owes || []).filter(r => !only || r.owe_status === only).map(r => {
     const n = esc(r.client?.name || ''), id = esc(r.id), st = r.owe_status;
-    if (st === 'sent') return `<div class="card push"><b>💵 العميل ${n} بيقول دفعلك ${money(r.owe_amt)}</b><p class="sub">رقم العملية <b dir="ltr">${esc(r.owe_ref)}</b>. اتأكد من رسالة فودافون كاش الأول</p><div class="row"><button class="btn" data-act="owe-yes" data-id="${id}">وصلتني ✅</button><button class="btn bad" data-act="owe-no" data-id="${id}">موصلتش ❌</button></div></div>`;
-    return `<div class="card"><b>💰 ليك ${money(r.owe_amt)} عند العميل ${n}</b><p class="sub">${st === 'denied' ? 'قلت إن الفلوس موصلتكش، والإدارة بتراجع' : r.no_show ? 'مردّش عليك بعد ما اشتريتله' : `توصيلة «${esc(r.what || '')}» اللي اتلغت بعد ما روحت`}. مش هيقدر يطلب تاني غير لما يدفعلك</p>${r.owe_way === 'cash' ? '<p class="tag ok">💵 العميل هيدفع كاش. كلّمه وروح خدهم</p>' : ''}${callLink(r.client?.phone, 'اتصل بالعميل')}<p class="hint" style="text-align:start">لما تاخدهم، أكّد أخدتهم إزاي:</p><div class="row"><button class="btn" data-act="owe-yes" data-way="cash" data-id="${id}">أخدتهم كاش ✅</button><button class="btn alt" data-act="owe-yes" data-way="vf" data-id="${id}">وصلوني فودافون ✅</button></div></div>`;
+    if (st === 'sent') return `<div class="card push"><b>💵 العميل ${n} بيقول دفعلك ${money(r.owe_amt)}</b><p class="sub">رقم العملية <b dir="ltr">${esc(r.owe_ref)}</b>. اتأكد من رسالة التحويل الأول</p><div class="row"><button class="btn" data-act="owe-yes" data-id="${id}">وصلتني ✅</button><button class="btn bad" data-act="owe-no" data-id="${id}">موصلتش ❌</button></div></div>`;
+    return `<div class="card"><b>💰 ليك ${money(r.owe_amt)} عند العميل ${n}</b><p class="sub">${st === 'denied' ? 'قلت إن الفلوس موصلتكش، والإدارة بتراجع' : r.no_show ? 'مردّش عليك بعد ما اشتريتله' : `توصيلة «${esc(r.what || '')}» اللي اتلغت بعد ما روحت`}. مش هيقدر يطلب تاني غير لما يدفعلك</p>${r.owe_way === 'cash' ? '<p class="tag ok">💵 العميل هيدفع كاش. كلّمه وروح خدهم</p>' : ''}${callLink(r.client?.phone, 'اتصل بالعميل')}<p class="hint" style="text-align:start">لما تاخدهم، أكّد أخدتهم إزاي:</p><div class="row"><button class="btn" data-act="owe-yes" data-way="cash" data-id="${id}">أخدتهم كاش ✅</button><button class="btn alt" data-act="owe-yes" data-way="vf" data-id="${id}">وصلوني على المحفظة ✅</button></div></div>`;
   }).join('');
 }
 const oweSum = l => r2(sum(l || [], r => +r.owe_amt));
-function oweSec() {
-  const l = S.owes || [];
-  return `<div class="sec" id="owes">👥 عملاء عليهم فلوس ليك ${l.length ? `<b>${money(oweSum(l))}</b>` : ''}</div>${l.length ? oweDrv() : '<div class="card"><p class="empty">مفيش عملاء عليهم فلوس ✅</p></div>'}`;
-}
-const oweStrip = () => { const l = (S.owes || []).filter(r => r.owe_status !== 'sent'); return l.length ? `<button class="tstrip" data-act="dtab" data-t="money"><span class="ti" aria-hidden="true">👥</span><span class="tw"><b>ليك ${money(oweSum(l))} عند عملاء</b><small>كلّمهم وأكّد لما تاخد فلوسك</small></span><i>افتح</i></button>` : ''; };
+const owesPage = () => `<div class="hgreet"><b>عملاء عليهم فلوس ليك</b></div>${(S.owes || []).length ? `<div class="card"><p class="sumb"><small>الإجمالي: </small><b>${money(oweSum(S.owes))}</b> <small>من ${S.owes.length === 1 ? 'عميل واحد' : S.owes.length === 2 ? 'عميلين' : S.owes.length + ' عملاء'}</small></p></div>${oweDrv()}` : '<div class="card"><p class="empty">مفيش عملاء عليهم فلوس ✅</p><p class="hint">لو عميل لغى بعد ما روحت أو مردّش عليك، هتلاقيه هنا لحد ما تاخد فلوسك</p></div>'}`;
+const oweStrip = () => { const l = (S.owes || []).filter(r => r.owe_status !== 'sent'); return l.length ? `<button class="tstrip" data-act="dtab" data-t="owes"><span class="ti" aria-hidden="true">👥</span><span class="tw"><b>ليك ${money(oweSum(l))} عند عملاء</b><small>كلّمهم وأكّد لما تاخد فلوسك</small></span><i>افتح</i></button>` : ''; };
 function driverWarn() {
   const me = S.me;
   if (me.blocked) return `<div class="card bad-card"><b>⛔ حسابك موقوف مؤقتاً</b><p class="sub">مش هتقدر تقدّم على طلبات جديدة بسبب الإنذارات اللي عليك. كلّم الإدارة علشان تفكّه</p>${adminWa('كلّم الإدارة واتساب')}</div>`;
@@ -1671,16 +1683,16 @@ function driverWarn() {
 // فلوس المشوار عند السواق
 function tripMoney(q) {
   const T = cTot(q.price, q), f = fees(q);
-  if (legacyVf(q)) return `<p class="sub">العميل هيحوّل ${money(T)} فودافون كاش لوديها، ووديها هتحوّلك حقك</p>`;
+  if (legacyVf(q)) return `<p class="sub">العميل هيحوّل ${money(T)} على محفظة وديها، ووديها هتحوّلك حقك</p>`;
   const cut = f.c || f.d ? `<p class="hint" style="text-align:start">نسبة وديها ${money(r2(T - dNet(q.price, q)))} من التوصيل بس، وبتتجمع في حسابك معاها</p>` : '';
   if (hasGoods(q)) return `${billBox(q, true)}<div class="money-l"><span>صافي كسبك من التوصيل</span><b>${money(dNet(q.price, q))}</b></div>${cut}`;
-  return `<div class="money-l"><span>هتستلم من العميل<br><b>${money(T)}</b> <small style="color:var(--mute)">${q.pay === 'vf' ? 'فودافون كاش على رقمك' : 'كاش'}</small></span><span style="text-align:end">صافيك<br><b>${money(dNet(q.price, q))}</b></span></div>${cut}`;
+  return `<div class="money-l"><span>هتستلم من العميل<br><b>${money(T)}</b> <small style="color:var(--mute)">${q.pay === 'vf' ? 'على محفظتك' : 'كاش'}</small></span><span style="text-align:end">صافيك<br><b>${money(dNet(q.price, q))}</b></span></div>${cut}`;
 }
 // «خطوتك دلوقتي» للسواق: جملة واحدة تقوله يعمل إيه
 function nowTxt(q) {
   const goodsAt = esc((q.stops && q.stops[0] && q.stops[0].place) || q.from_text);
   if (isLater(q)) return ['ميعادك لسه جاي', startTxt(q)];
-  if (q.need_deposit && !q.deposit_ok) return ['استنى فلوس الحاجات', 'ماتشتريش غير لما الفلوس توصلك على فودافون كاش'];
+  if (q.need_deposit && !q.deposit_ok) return ['استنى فلوس الحاجات', 'ماتشتريش غير لما الفلوس توصلك على محفظتك'];
   if (canStart(q)) return ['ابدأ الرحلة', q.deposit_ok ? 'الفلوس وصلتك. دوس لما تتحرك، والعميل هيعرف إن الرحلة بدأت' : 'دوس لما تتحرك، والعميل هيعرف إن الرحلة بدأت'];
   if (q.stage < 2) return q.kind === 'car' ? ['روح للعميل', esc(q.from_text)] : q.mode === 'send' ? ['روح استلم الحاجة', esc(q.from_text)] : ['روح اشتري الطلب', `${goodsAt}${q.stops && q.stops.length > 1 ? ` و${q.stops.length - 1} مكان تاني` : ''}`];
   if (q.return_at) return ['رجّع الحاجة للعميل', esc(q.from_text)];
@@ -1761,11 +1773,12 @@ function lockPage() {
 function driver() {
   const me = S.me, q = S.cur;
   if (S.dTab === 'money') return driverMoney();
+  if (S.dTab === 'owes') return owesPage();
   if (S.dTab === 'trip') return q ? tripPage(q) : `<div class="hgreet"><b>مشواري</b></div><div class="card center"><h2>مفيش مشوار شغال دلوقتي</h2><p class="sub">أول ما عميل يوافق على سعرك، المشوار هيفتحلك هنا</p><button class="btn" data-act="dtab" data-t="jobs">شوف الطلبات</button></div>${tripStrip()}`;
   if (drvBusy()) return lockPage();
   const x = S.acct || {}, got = x.pend_id && x.pend_dir !== 'to_admin';
   return `<div class="hgreet"><b>${greet()}</b></div>${onlineCard()}${sumStrip()}
-  ${cxCard()}${driverWarn()}${oweDrv('sent')}${oweStrip()}${refundCards()}${backCards(true)}
+  ${walNag()}${cxCard()}${driverWarn()}${oweDrv('sent')}${oweStrip()}${refundCards()}${backCards(true)}
   ${got ? `<button class="tstrip" data-act="dtab" data-t="money"><span class="ti" aria-hidden="true">💸</span><span class="tw"><b>وديها حوّلتلك ${money(x.pend_amount)}</b><small>أكّد إنها وصلتك</small></span><i>افتح</i></button>` : ''}
   ${S.toRate ? rateCard(S.toRate, 'العميل ' + (S.toRate.client?.name || '')) : ''}${tripStrip(1)}
   <div class="sec">طلبات جديدة ${me.online ? `<b>${S.open.length}</b>` : ''}</div>
@@ -1790,26 +1803,26 @@ function driverMoney() {
     const ok = l.filter(t => t.pay === 'cash' || t.paid), got = f => r2(sum(ok.filter(f), t => cTot(t.price, t)));
     const k = got(t => t.pay === 'cash'), v = got(t => t.pay === 'vf' && t.vf_direct), row = (a, b) => `<div><span>${a}</span><b>${b}</b></div>`;
     earn = `<div class="card earn">${seg}<p class="sumb"><small>صافي كسبك</small><b>${money(c.earn)}</b><small>${l.length ? 'من ' + (l.length === 1 ? 'مشوار واحد' : l.length === 2 ? 'مشوارين' : `${l.length} ${l.length < 11 ? 'مشاوير' : 'مشوار'}`) : 'مفيش مشاوير خلصت لسه'}</small></p>
-      ${l.length ? `<div class="rsum">${k ? row('أجرة استلمتها كاش', money(k)) : ''}${v ? row('أجرة على فودافون كاش بتاعك', money(v)) : ''}${c.vf ? row('فودافون كاش وصل لوديها', money(c.vf)) : ''}${c.fee ? row('نسبة وديها', '− ' + money(c.fee)) : ''}</div>` : ''}
-      ${c.pend ? `<p class="note">${money(c.pend)} فودافون كاش لسه متأكدوش، ومش داخلين في الحساب لحد ما يتأكدوا</p>` : ''}</div>`;
+      ${l.length ? `<div class="rsum">${k ? row('أجرة استلمتها كاش', money(k)) : ''}${v ? row('أجرة على محفظتك', money(v)) : ''}${c.vf ? row('تحويلات وصلت لوديها', money(c.vf)) : ''}${c.fee ? row('نسبة وديها', '− ' + money(c.fee)) : ''}</div>` : ''}
+      ${c.pend ? `<p class="note">${money(c.pend)} تحويلات لسه متأكدتش، ومش داخلة في الحساب لحد ما تتأكد</p>` : ''}</div>`;
     const show = S.dmAll ? l : l.slice(0, 30), days = [...new Set(show.map(t => dstr(new Date(t.done_at))))];
     list = l.length ? `<div class="sec">كسبت من كل مشوار</div>${days.map(d => { const all = l.filter(t => dstr(new Date(t.done_at)) === d);
       return `<div class="card dl"><h3><span>${d === dstr(n) ? 'النهارده' : dayName(d)}</span><b>${money(calc(all).earn)}</b></h3>${show.filter(t => dstr(new Date(t.done_at)) === d).map(t => `<div class="rl"><time>${hm(t.done_at)}</time><div class="w">${t.cx ? '❌ مشوار اتلغى: ' : ''}${esc(t.from_text)} ← ${esc(t.to_text)}<small>العميل دفع ${money(cTot(t.price, t))} للتوصيل${hasGoods(t) ? `، و${money(goods(t))} تمن الحاجات` : ''}</small></div><div class="a">${money(dNet(t.price, t))}</div></div>`).join('')}</div>`; }).join('')}
       ${show.length < l.length ? `<button class="btn alt" data-act="dm-all">اعرض باقي المشاوير (${l.length - show.length})</button>` : ''}` : '';
   }
   const live = drvBusy() ? `<button class="tstrip" data-act="dtab" data-t="trip"><span class="ti" aria-hidden="true">🛵</span><span class="tw"><b>عندك مشوار شغال</b><small>ارجعله علشان تكمّل الخطوات</small></span><i>افتح</i></button>` : '';
-  return `<div class="hgreet"><b>فلوسي</b></div>${live}${acctHot() ? driverPayCard() + earn + oweSec() : earn + oweSec() + driverPayCard()}${list}`;
+  return `<div class="hgreet"><b>فلوسي</b></div>${live}${acctHot() ? driverPayCard() + earn : earn + driverPayCard()}${list}`;
 }
 // الشريط الثابت تحت
 const dbar = document.createElement('nav'); dbar.id = 'dbar'; dbar.hidden = true; dbar.setAttribute('aria-label', 'صفحات وديها'); document.body.appendChild(dbar);
 function drawBar() {
   const cli = cliOn(), on = drvOn() || (cli && !(inWiz() && !S.cur && !S.myPage && !S.fbPage && S.dTab !== 'orders')); dbar.hidden = !on; document.body.classList.toggle('hasbar', on); if (!on) { dbar.innerHTML = ''; return; }
-  const cur = S.myPage || S.fbPage ? 'me' : ['money', 'orders', 'trip'].includes(S.dTab) ? S.dTab : 'jobs', busy = cli ? !!S.cur : drvBusy();
+  const cur = S.myPage || S.fbPage ? 'me' : ['money', 'orders', 'trip', 'owes'].includes(S.dTab) ? S.dTab : 'jobs', busy = cli ? !!S.cur : drvBusy();
   const wait = cli && cur !== 'jobs' && (S.trips || []).some(r => r.status === 'open' && S.offN?.[r.id]) || (cli && cur !== 'jobs' && S.cur && turn(S.cur)?.[0] === 'c');
   const news = !cli && S.me.online && cur !== 'jobs' ? S.openN || 0 : 0;
-  const ic = {trip: '<circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="5" r="2.5"/><path d="M8.5 19H15a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h6.5"/>', home: '<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>', orders: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/>', jobs: '<path d="M4 7h16v13H4zM8 7V4h8v3M4 12h16"/>', money: '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/>', me: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/>'};
-  dbar.innerHTML = (cli ? [['jobs', busy ? 'طلبي' : 'الرئيسية', wait ? '!' : ''], ['orders', 'طلباتي', ''], ['me', 'حسابي', '']] : [['jobs', 'الطلبات', news], ['trip', 'مشواري', busy && cur !== 'trip' ? '!' : ''], ['money', 'فلوسي', cur !== 'money' && (acctHot() || (S.owes || []).length) ? '!' : ''], ['me', 'حسابي', '']])
-    .map(([k, l, b]) => `<button data-act="dtab" data-t="${k}"${cur === k ? ' aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${ic[cli && k === 'jobs' && !busy ? 'home' : k]}</svg><span>${l}</span>${b ? `<i${b === '!' ? ' aria-label="محتاج منك خطوة"' : ` aria-label="${b} جديد"`}>${b}</i>` : ''}</button>`).join('');
+  const ic = {trip: '<circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="5" r="2.5"/><path d="M8.5 19H15a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h6.5"/>', home: '<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>', orders: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/>', jobs: '<path d="M4 7h16v13H4zM8 7V4h8v3M4 12h16"/>', owes: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6 1.2 0 2.3.3 3.2.8"/><circle cx="17.5" cy="17" r="4.5"/><path d="M17.5 14.8v4.4M16 17h3"/>', money: '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/>', me: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/>'};
+  dbar.innerHTML = (cli ? [['jobs', busy ? 'طلبي' : 'الرئيسية', wait ? '!' : ''], ['orders', 'طلباتي', ''], ['me', 'حسابي', '']] : [['jobs', 'الطلبات', news], ['trip', 'مشواري', busy && cur !== 'trip' ? '!' : ''], ['money', 'فلوسي', cur !== 'money' && acctHot() ? '!' : ''], ['owes', 'عليهم فلوس', (S.owes || []).length || ''], ['me', 'حسابي', '']])
+    .map(([k, l, b]) => `<button data-act="dtab" data-t="${k}"${cur === k ? ' aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${ic[cli && k === 'jobs' && !busy ? 'home' : k]}</svg><span>${l}</span>${b ? `<i${b === '!' ? ' aria-label="محتاج منك خطوة"' : ` aria-label="${k === 'owes' ? 'العدد ' + b : b + ' جديد'}"`}>${b}</i>` : ''}</button>`).join('');
 }
 async function goTab(t) {
   S.fbPage = S.editMe = false; S.myPage = t === 'me'; if (S.me.role === 'client') S.cView = 'home';
@@ -1818,13 +1831,13 @@ async function goTab(t) {
   render(); scrollTo(0, 0);
   if (t === 'me') await loadMy();
   if (t === 'money') await loadMoney();
-  if (t !== 'me' && t !== 'money' && S.cur && S.cur.id !== was) await (S.me.role === 'driver' ? loadDriver() : loadClient());
+  if (t !== 'me' && t !== 'money' && t !== 'owes' && S.cur && S.cur.id !== was) await (S.me.role === 'driver' ? loadDriver() : loadClient());
 }
 
 // ---------- الحساب ----------
 function calc(trips) {
   const ok = trips.filter(t => t.pay === 'cash' || t.paid);
-  // العميل بيدفع cTot، والسواق بياخد dNet، والفرق نسبة وديها. فودافون للسواق مباشرة زي الكاش، معاه هو
+  // العميل بيدفع cTot، والسواق بياخد dNet، والفرق نسبة وديها. محفظة للسواق مباشرة زي الكاش، معاه هو
   const held = t => t.pay === 'cash' || t.vf_direct;
   const cash = r2(sum(ok.filter(held), t => cTot(t.price, t))), vf = r2(sum(ok.filter(t => !held(t)), t => cTot(t.price, t)));
   const pend = r2(sum(trips.filter(t => t.pay === 'vf' && !t.vf_direct && !t.paid), t => cTot(t.price, t)));
@@ -1835,7 +1848,7 @@ function calc(trips) {
 // إيصال اليوم زي وصل الكاشير: سطر لكل مشوار وتحته الحساب
 function dayCard(trips, d, adm) {
   const c = calc(trips);
-  const payTag = t => t.pay === 'cash' ? 'كاش' : t.vf_direct ? 'فودافون كاش' : t.paid ? 'فودافون لوديها ✅' : 'فودافون لوديها ⏳';
+  const payTag = t => t.pay === 'cash' ? 'كاش' : t.vf_direct ? 'محفظة إلكترونية' : t.paid ? 'محفظة وديها ✅' : 'محفظة وديها ⏳';
   const line = t => `<div class="rl"><time>${hm(t.done_at)}</time><div class="w">${esc(t.from_text)} ← ${esc(t.to_text)}<small>${esc(t.what || t.occasion || '')}${fees(t).c ? ` · سعر السواق ${money(t.price)}` : ''}</small></div><div class="a">${money(cTot(t.price, t))}<small>${payTag(t)}</small></div>
     ${hasGoods(t) ? `<small class="x2" style="color:var(--mute)">+ حاجات ${t.buy_total != null ? '' : 'حوالي '}${money(goods(t))}${t.dep_amount != null && t.deposit_ok ? `، والمقدم كان ${money(t.dep_amount)}` : ''}</small>` : ''}
     ${!t.vf_direct && t.pay === 'vf' && !t.paid ? `<small class="x2" style="color:var(--warn)">لسه متأكدش${t.vf_ref ? ` · رقم العملية ${esc(t.vf_ref)}` : ''}</small>${adm ? `<button class="btn sm x2" data-act="confirm" data-id="${esc(t.id)}">أكّد الدفع</button>` : ''}` : ''}</div>`;
@@ -1843,17 +1856,17 @@ function dayCard(trips, d, adm) {
   ${c.n ? `<div class="rcpt"><div class="rcpt-h"><b>وديها</b><small>${new Date(trips[0].done_at).toLocaleDateString('ar-EG-u-nu-latn', {weekday: 'long', day: 'numeric', month: 'long'})} · ${c.n} مشوار</small></div>
   ${trips.map(line).join('')}
   <div class="rsum">${(() => { const ok = trips.filter(t => t.pay === 'cash' || t.paid), k = r2(sum(ok.filter(t => t.pay === 'cash'), t => cTot(t.price, t))), v = r2(sum(ok.filter(t => t.pay === 'vf' && t.vf_direct), t => cTot(t.price, t)));
-    return `${k ? `<div><span>${adm ? 'استلم' : 'استلمت'} كاش</span><b>${money(k)}</b></div>` : ''}${v ? `<div><span>فودافون كاش ${adm ? 'على رقمه' : 'على رقمك'}</span><b>${money(v)}</b></div>` : ''}`; })()}${c.vf ? `<div><span>فودافون كاش وصل لوديها</span><b>${money(c.vf)}</b></div>` : ''}<div><span>الإجمالي</span><b>${money(c.total)}</b></div><div><span>نسبة وديها</span><b>− ${money(c.fee)}</b></div><div class="big2"><span>${adm ? 'صافي السواق' : 'صافي كسبك'}</span><b>${money(c.earn)}</b></div></div></div>
-  ${c.pend ? `<p class="note">${money(c.pend)} فودافون كاش لسه متأكدوش، ومش داخلين في الحساب لحد ما يتأكدوا</p>` : ''}
-  ${!c.vf ? `<p class="hint" style="text-align:start">نسبة وديها ${money(c.fee)} اتضافت على ${adm ? 'حسابه' : 'حسابك'} مع وديها</p>` : c.net >= 0 ? `<div class="final in">${adm ? 'هتحوّل للسواق' : 'هيتحوّلك'}<b>${money(c.net)}</b><small>فودافون كاش اللي وصل للموقع ${money(c.vf)}، ناقص نسبة الموقع ${money(c.fee)}</small></div>`
+    return `${k ? `<div><span>${adm ? 'استلم' : 'استلمت'} كاش</span><b>${money(k)}</b></div>` : ''}${v ? `<div><span>${adm ? 'على محفظته' : 'على محفظتك'}</span><b>${money(v)}</b></div>` : ''}`; })()}${c.vf ? `<div><span>تحويلات وصلت لوديها</span><b>${money(c.vf)}</b></div>` : ''}<div><span>الإجمالي</span><b>${money(c.total)}</b></div><div><span>نسبة وديها</span><b>− ${money(c.fee)}</b></div><div class="big2"><span>${adm ? 'صافي السواق' : 'صافي كسبك'}</span><b>${money(c.earn)}</b></div></div></div>
+  ${c.pend ? `<p class="note">${money(c.pend)} تحويلات لسه متأكدتش، ومش داخلة في الحساب لحد ما تتأكد</p>` : ''}
+  ${!c.vf ? `<p class="hint" style="text-align:start">نسبة وديها ${money(c.fee)} اتضافت على ${adm ? 'حسابه' : 'حسابك'} مع وديها</p>` : c.net >= 0 ? `<div class="final in">${adm ? 'هتحوّل للسواق' : 'هيتحوّلك'}<b>${money(c.net)}</b><small>التحويلات اللي وصلت للموقع ${money(c.vf)}، ناقص نسبة الموقع ${money(c.fee)}</small></div>`
     : `<div class="final out">${adm ? 'السواق هيحوّلك' : 'هتحوّل على ' + esc(S.settings.vf_number)}<b>${money(-c.net)}</b><small>نسبة الموقع ${money(c.fee)}، والكاش ${adm ? 'كان مع السواق' : 'كان معاك'}</small></div>`}` : '<p class="empty">مفيش مشاوير خلصت النهارده</p>'}</div>`;
 }
 function invText(d, trips, day) {
   const c = calc(trips);
   let s = `فاتورة وديها، يوم ${day}\nالسواق: ${d.name}\n\n`;
-  trips.forEach((t, i) => { s += `${i + 1}. ${hm(t.done_at)}  ${t.from_text} ← ${t.to_text}  ${money(cTot(t.price, t))}  (${t.pay === 'cash' ? 'كاش' : t.vf_direct ? 'فودافون كاش للسواق' : t.paid ? 'فودافون كاش' : 'فودافون كاش، لسه متأكدش ومش محسوب'})\n`; });
-  s += `\nعدد المشاوير: ${c.n}\nالإجمالي: ${money(c.total)}\nمنهم كاش معاك: ${money(c.cash)}\nمنهم فودافون كاش وصل للموقع: ${money(c.vf)}\nنسبة الموقع: ${money(c.fee)}\nصافي كسبك: ${money(c.earn)}\n\n`;
-  s += !c.vf ? `نسبة وديها ${money(c.fee)} بتتجمع في حسابك المجمّع مع وديها` : c.net >= 0 ? `هيتحوّلك ${money(c.net)} على رقمك ${d.phone || ''}` : `مطلوب منك تحوّل ${money(-c.net)} على رقم ${S.settings.vf_number}`;
+  trips.forEach((t, i) => { s += `${i + 1}. ${hm(t.done_at)}  ${t.from_text} ← ${t.to_text}  ${money(cTot(t.price, t))}  (${t.pay === 'cash' ? 'كاش' : t.vf_direct ? 'محفظة إلكترونية للسواق' : t.paid ? 'محفظة إلكترونية' : 'محفظة إلكترونية، لسه متأكدش ومش محسوب'})\n`; });
+  s += `\nعدد المشاوير: ${c.n}\nالإجمالي: ${money(c.total)}\nمنهم كاش معاك: ${money(c.cash)}\nمنهم تحويلات وصلت للموقع: ${money(c.vf)}\nنسبة الموقع: ${money(c.fee)}\nصافي كسبك: ${money(c.earn)}\n\n`;
+  s += !c.vf ? `نسبة وديها ${money(c.fee)} بتتجمع في حسابك المجمّع مع وديها` : c.net >= 0 ? `هيتحوّلك ${money(c.net)} على محفظتك ${payTo(d)}` : `مطلوب منك تحوّل ${money(-c.net)} على رقم ${S.settings.vf_number}`;
   return s;
 }
 
@@ -1862,7 +1875,7 @@ const who = (p, l) => p ? `${l} <b>${esc(p.name || '')}</b> <a href="tel:${esc(p
 const kindTag = r => `<span class="tag">${r.kind === 'car' ? esc(r.occasion || 'عربية') : r.mode === 'bring' ? 'هاتلي حاجة' : 'وصّل حاجة'}</span>`;
 const when = t => t ? new Date(t).toLocaleDateString('ar-EG-u-nu-latn', {day: 'numeric', month: 'short'}) + ' ' + hm(t) : '';
 function aRow(r, tag, btn) {
-  return `<div class="req"><div class="r1"><span>${kindTag(r)} ${tag}</span>${r.price ? `<b>${money(cTot(r.price, r))} · ${r.pay === 'vf' ? 'فودافون كاش' : 'كاش'}</b>` : ''}</div>
+  return `<div class="req"><div class="r1"><span>${kindTag(r)} ${tag}</span>${r.price ? `<b>${money(cTot(r.price, r))} · ${r.pay === 'vf' ? 'محفظة إلكترونية' : 'كاش'}</b>` : ''}</div>
     <p class="who2">${who(r.client, '👤 العميل:')}${r.driver ? '<br>' + who(r.driver, '🛵 السواق:') : ''}</p>${route(r)}${r.driver && hasGoods(r) ? `<p class="hint" style="text-align:start">${r.buy_total != null ? 'فعلي' : 'تقريباً'}: ${billLine(r)} = <b>${money(billTot(r))}</b>${r.dep_amount != null ? `<br>مقدم ${money(r.dep_amount)} (رقم العملية ${esc(r.dep_ref || '')})` : ''}${r.back_status ? '<br>' + backTxt(r) : ''}</p>` : ''}${btn ? `<div class="row" style="margin-top:8px">${btn}</div>` : ''}</div>`;
 }
 function liveTab() {
@@ -1880,11 +1893,11 @@ function liveTab() {
   <div class="card"><h3>🛵 شغالة دلوقتي (${run.length})</h3><p class="sub">السواق اتفق مع العميل وفي الطريق</p>
     ${run.length ? run.map(r => aRow(r, stageTxt(r) + ` <small style="color:var(--mute)">من ${when(r.accepted_at)}</small>` + (isLater(r) ? ` <span class="tag">📅 ${startTxt(r)}</span>` : minsSince(r.accepted_at) > 180 ? ' <span class="tag bad">⏰ متعلق</span>' : ''))
       + `<details class="ns" style="margin:-6px 0 12px"><summary>⚙️ اقفل المشوار ده بإيدك</summary><p class="sub">استخدمها لو المشوار خلص فعلاً والطرفين ماأكدوش، أو لو في مشكلة</p>
-        <div class="row"><button class="btn sm" data-act="a-close" data-id="${esc(r.id)}" data-how="cash">خلص، اتدفع كاش</button><button class="btn sm alt" data-act="a-close" data-id="${esc(r.id)}" data-how="vf">خلص، فودافون كاش</button><button class="btn sm bad" data-act="a-close" data-id="${esc(r.id)}" data-how="cancel_c">الغيه، بسبب العميل</button><button class="btn sm bad" data-act="a-close" data-id="${esc(r.id)}" data-how="cancel_d">الغيه، بسبب السواق</button></div></details>`).join('') : '<p class="empty">مفيش</p>'}</div>
-  <div class="card"><h3>💳 تحويلات فودافون كاش مستنية تأكيد (${S.unpaid.length})</h3>
+        <div class="row"><button class="btn sm" data-act="a-close" data-id="${esc(r.id)}" data-how="cash">خلص، اتدفع كاش</button><button class="btn sm alt" data-act="a-close" data-id="${esc(r.id)}" data-how="vf">خلص، محفظة إلكترونية</button><button class="btn sm bad" data-act="a-close" data-id="${esc(r.id)}" data-how="cancel_c">الغيه، بسبب العميل</button><button class="btn sm bad" data-act="a-close" data-id="${esc(r.id)}" data-how="cancel_d">الغيه، بسبب السواق</button></div></details>`).join('') : '<p class="empty">مفيش</p>'}</div>
+  <div class="card"><h3>💳 تحويلات محافظ مستنية تأكيد (${S.unpaid.length})</h3>
     ${S.unpaid.length ? S.unpaid.map(r => `<div class="req"><div class="r1"><b>${money(r.price)} من ${esc(r.client?.name)}</b><span>${r.vf_ref ? 'رقم العملية ' + esc(r.vf_ref) : '<span class="tag warn">العميل لسه مكتبش رقم العملية</span>'}</span></div><small style="color:var(--mute)">${esc(r.from_text)} ← ${esc(r.to_text)} · السواق ${esc(r.driver?.name)}</small><div style="margin-top:8px"><button class="btn sm" data-act="confirm" data-id="${esc(r.id)}">وصلني، أكّد الدفع</button></div></div>`).join('') : '<p class="empty">مفيش</p>'}</div>
   <div class="card"><h3>✅ وصلت (آخر ${S.doneList.length})</h3>
-    ${S.doneList.length ? S.doneList.map(r => aRow(r, `<small style="color:var(--mute)">وصلت ${when(r.done_at)} · ${r.pay === 'vf' ? 'فودافون كاش' : 'كاش'}</small>${r.closed_by === 'auto' ? ' <span class="tag warn">اتقفل لوحده</span>' : r.closed_by === 'admin' ? ' <span class="tag warn">انت قفلته</span>' : ''}${r.d_pay && r.c_pay && r.d_pay !== r.c_pay ? ` <span class="tag bad">⚠️ السواق قال ${r.d_pay === 'vf' ? 'فودافون' : 'كاش'} والعميل قال ${r.c_pay === 'vf' ? 'فودافون' : 'كاش'}</span>` : ''}`, `<button class="btn sm alt" data-act="a-hide" data-h="1" data-id="${esc(r.id)}">👁️ اخفيه من القايمة</button>`)).join('') : '<p class="empty">لسه مفيش</p>'}
+    ${S.doneList.length ? S.doneList.map(r => aRow(r, `<small style="color:var(--mute)">وصلت ${when(r.done_at)} · ${r.pay === 'vf' ? 'محفظة إلكترونية' : 'كاش'}</small>${r.closed_by === 'auto' ? ' <span class="tag warn">اتقفل لوحده</span>' : r.closed_by === 'admin' ? ' <span class="tag warn">انت قفلته</span>' : ''}${r.d_pay && r.c_pay && r.d_pay !== r.c_pay ? ` <span class="tag bad">⚠️ السواق قال ${r.d_pay === 'vf' ? 'محفظة' : 'كاش'} والعميل قال ${r.c_pay === 'vf' ? 'محفظة' : 'كاش'}</span>` : ''}`, `<button class="btn sm alt" data-act="a-hide" data-h="1" data-id="${esc(r.id)}">👁️ اخفيه من القايمة</button>`)).join('') : '<p class="empty">لسه مفيش</p>'}
     ${S.hiddenCount ? `<button class="btn sm alt" data-act="a-hidden" style="margin-top:10px">${S.showHidden ? 'اقفل المخفية' : `👁️ اعرض المخفية (${S.hiddenCount})`}</button>` : ''}
     ${S.showHidden && S.hiddenList.length ? `<p class="sub" style="margin-top:10px">مخفية من القايمة بس، ولسه محسوبة في الحسابات والنسخة الاحتياطية</p>${S.hiddenList.map(r => aRow(r, `<small style="color:var(--mute)">وصلت ${when(r.done_at)}</small> <span class="tag">مخفي</span>`, `<button class="btn sm alt" data-act="a-hide" data-h="0" data-id="${esc(r.id)}">رجّعه للقايمة</button>`)).join('')}` : ''}</div>
   <div class="card"><h3>❌ اتلغت</h3>
@@ -1905,7 +1918,7 @@ const oweNeeds = () => (S.oweAll || []).filter(r => r.owe_status === 'denied');
 function oweAdmin() {
   const need = oweNeeds(), l = [...need, ...(S.oweAll || []).filter(r => !need.includes(r))]; if (!l.length) return '<div class="card"><h3>👥 عملاء عليهم فلوس لسواقين</h3><p class="empty">مفيش عملاء عليهم فلوس ✅</p></div>';
   const T = {due: ['warn', 'العميل لسه مادفعش'], sent: ['', 'دفع، مستني السواق يأكد'], denied: ['bad', 'السواق بيقول موصلتش']};
-  return `<div class="card"><h3>👥 عملاء عليهم فلوس لسواقين (${l.length})</h3><p class="sumb"><small>الإجمالي: </small><b>${money(oweSum(l))}</b></p><p class="sub">العميل متوقف عن الطلب لحد ما يدفع. أول ما السواق يأكد إنه أخدهم كاش أو فودافون، العميل بيتشال من هنا ونسبة وديها بتتضاف على السواق. لو السواق غلطان الغي المبلغ</p>${l.map(r => { const id = esc(r.id), t = T[r.owe_status], img = S.urls[(S.oweImg || {})[r.id]]; return `<div class="req"><div class="r1"><b>${money(r.owe_amt)}</b><span class="tag ${t[0]}">${t[1]}</span></div>
+  return `<div class="card"><h3>👥 عملاء عليهم فلوس لسواقين (${l.length})</h3><p class="sumb"><small>الإجمالي: </small><b>${money(oweSum(l))}</b></p><p class="sub">العميل متوقف عن الطلب لحد ما يدفع. أول ما السواق يأكد إنه أخدهم كاش أو على المحفظة، العميل بيتشال من هنا ونسبة وديها بتتضاف على السواق. لو السواق غلطان الغي المبلغ</p>${l.map(r => { const id = esc(r.id), t = T[r.owe_status], img = S.urls[(S.oweImg || {})[r.id]]; return `<div class="req"><div class="r1"><b>${money(r.owe_amt)}</b><span class="tag ${t[0]}">${t[1]}</span></div>
     <p class="who2">${who(r.client, '👤 العميل:')}<br>${who(r.driver, '🛵 السواق:')}</p>
     <p class="hint" style="text-align:start">${!r.no_show ? `المشوار اتلغى بعد ما السواق راح${r.cancel_reason ? ': «' + esc(r.cancel_reason) + '»' : ''}` : r.owe_kept ? `مردّش، والحاجات مع السواق (الفاتورة ${money(r.buy_total)})` : 'مردّش، والحاجات رجعت للمحل'} · التوصيل ${money(cTot(r.price, r))}${r.owe_way === 'cash' ? '<br>💵 العميل قال هيدفع كاش' : ''}${r.no_show_note ? `<br>«${esc(r.no_show_note)}»` : ''}${r.owe_ref ? `<br>عملية الدفع <b dir="ltr">${esc(r.owe_ref)}</b>` : ''}</p>
     ${img ? `<a class="btn sm alt" href="${esc(img)}" target="_blank" rel="noopener">📷 ${r.no_show ? 'صورة الفاتورة' : 'صورة السعر'}</a>` : ''}
@@ -1982,7 +1995,7 @@ function personPage() {
   <div class="card"><div class="offer" style="margin:0;border:0;padding:0"><div class="av">${ini(p.name)}</div><div class="who"><b>${esc(p.name)}</b>
     <small>${drv ? `${vehName(p)} · ${esc(p.vehicle_desc || '')} · ${drvState(p)}` : '👤 عميل'} ${p.blocked ? '<span class="tag bad">محظور</span>' : ''}</small></div>
     <div class="price" style="font-size:1rem">${stars(p.rating, p.rating_count)}</div></div>
-    <div class="row" style="margin-top:12px">${p.phone ? `<a class="btn sm" href="tel:${esc(p.phone)}">📞 <span dir="ltr">${esc(p.phone)}</span></a><a class="btn sm alt" href="https://wa.me/${intl(p.phone)}" target="_blank" rel="noopener">واتساب</a>` : '<span class="tag warn">مفيش رقم</span>'}</div>
+    <div class="row" style="margin-top:12px">${p.phone ? `<a class="btn sm" href="tel:${esc(p.phone)}">📞 <span dir="ltr">${esc(p.phone)}</span></a><a class="btn sm alt" href="https://wa.me/${intl(p.phone)}" target="_blank" rel="noopener">واتساب</a>` : '<span class="tag warn">مفيش رقم</span>'}</div>${p.wallet ? `<p class="sub" style="margin:8px 0 0">💳 المحفظة: <span dir="ltr">${esc(p.wallet)}</span></p>` : ''}
     ${p.email ? `<p class="sub" style="margin:8px 0 0">✉️ <span dir="ltr">${esc(p.email)}</span></p>` : ''}</div>
 
   <div class="kpis" style="margin-bottom:14px"><div class="kpi"><small>مشاوير خلصت</small><b>${D.done}</b></div><div class="kpi"><small>اتلغت</small><b>${D.cx}</b></div>
@@ -2068,12 +2081,12 @@ async function fetchAll(table, order) {
     out.push(...data); if (data.length < 1000) return out;
   }
 }
-const XT = {id: 'الكود', created_at: 'اتعمل', updated_at: 'اتعدل', name: 'الاسم', phone: 'الموبايل', email: 'الإيميل', role: 'النوع', driver_status: 'حالة السواق',
+const XT = {id: 'الكود', created_at: 'اتعمل', updated_at: 'اتعدل', name: 'الاسم', phone: 'الموبايل', wallet: 'المحفظة', email: 'الإيميل', role: 'النوع', driver_status: 'حالة السواق',
   vehicle_type: 'المركبة', vehicle_desc: 'وصف المركبة', online: 'متاح', rating: 'التقييم', rating_count: 'عدد التقييمات', strikes: 'الإنذارات', blocked: 'محظور',
   birth_date: 'تاريخ الميلاد', gender: 'النوع (ذكر/أنثى)', area: 'المنطقة', marital: 'الحالة الاجتماعية', job: 'الشغل', job_title: 'المهنة',
   kind: 'نوع الطلب', mode: 'الطريقة', what: 'الطلب', from_text: 'من', to_text: 'إلى', price: 'السعر', pay: 'الدفع', paid: 'اتدفع', status: 'الحالة', stage: 'المرحلة',
-  client_price: 'سعر العميل المقترح', c_total: 'العميل دفع', d_net: 'السواق خد', c_pct: 'نسبة العميل %', d_pct: 'نسبة السواق %', fee_pct: 'نسبة الموقع %', fee: 'العمولة', done_at: 'خلص', accepted_at: 'اتقبل', vf_ref: 'رقم عملية فودافون', closed_by: 'اتقفل بواسطة', no_show: 'العميل مردّش',
-  client: 'العميل', driver: 'السواق', day: 'اليوم', trips: 'عدد المشاوير', total: 'الإجمالي', cash: 'كاش', vf: 'فودافون كاش', net: 'الصافي',
+  client_price: 'سعر العميل المقترح', c_total: 'العميل دفع', d_net: 'السواق خد', c_pct: 'نسبة العميل %', d_pct: 'نسبة السواق %', fee_pct: 'نسبة الموقع %', fee: 'العمولة', done_at: 'خلص', accepted_at: 'اتقبل', vf_ref: 'رقم عملية التحويل', closed_by: 'اتقفل بواسطة', no_show: 'العميل مردّش',
+  client: 'العميل', driver: 'السواق', day: 'اليوم', trips: 'عدد المشاوير', total: 'الإجمالي', cash: 'كاش', vf: 'محفظة إلكترونية', net: 'الصافي',
   stars: 'النجوم', comment: 'التعليق', from: 'من مين', to: 'لمين', request_id: 'كود المشوار', text: 'الرسالة', author: 'كاتبها', added_at: 'اتضافت', word: 'الكلمة',
   dir: 'الاتجاه', amount: 'المبلغ', ref: 'رقم العملية', note: 'ملاحظة', answered_at: 'اترد عليه', body: 'الكلام', reply: 'رد الإدارة', replied_at: 'وقت الرد', user: 'صاحبها',
   item_cost: 'تمن الحاجات التقريبي', buy_total: 'تمن الحاجات الفعلي', dep_amount: 'المقدم', dep_ref: 'رقم عملية المقدم', cancel_by: 'مين لغى', cancel_reason: 'سبب الإلغاء', refund_status: 'رد المقدم', refund_amount: 'اترد كام', refund_ref: 'رقم عملية الرد', owe_amt: 'عليه للسواق', owe_status: 'حالة اللي عليه', cancel_fee: 'توصيلة مشوار ملغي', back_amt: 'باقي المقدم', back_status: 'حالة الباقي'};
@@ -2102,7 +2115,7 @@ async function backup(kind) {
       role: {admin: 'أدمن', driver: 'سواق', client: 'عميل'}[p.role] || p.role, gender: {male: 'ذكر', female: 'أنثى'}[(per[p.id] || {}).gender], marital: MARITAL[(per[p.id] || {}).marital] || (per[p.id] || {}).marital, job: JOB[(per[p.id] || {}).job] || (per[p.id] || {}).job}));
     const trips = D.requests.map(r => ({created_at: r.created_at, status: {open: 'مستني سواق', accepted: 'شغال', done: 'خلص', cancelled: 'اتلغى'}[r.status] || r.status,
       kind: r.kind === 'car' ? 'عربية' : 'موتوسيكل', what: r.what || r.occasion, from_text: r.from_text, to_text: r.to_text, client: nm(r.client_id), driver: nm(r.driver_id),
-      client_price: r.client_price, price: r.price, c_total: r.price ? cTot(r.price, r) : '', d_net: r.price ? dNet(r.price, r) : '', c_pct: r.c_pct, d_pct: r.d_pct, pay: r.pay === 'vf' ? 'فودافون كاش' : r.pay ? 'كاش' : '', paid: r.paid, fee_pct: r.fee_pct, fee: r.status === 'done' && r.price ? r2(cTot(r.price, r) - dNet(r.price, r)) : '',
+      client_price: r.client_price, price: r.price, c_total: r.price ? cTot(r.price, r) : '', d_net: r.price ? dNet(r.price, r) : '', c_pct: r.c_pct, d_pct: r.d_pct, pay: r.pay === 'vf' ? 'محفظة إلكترونية' : r.pay ? 'كاش' : '', paid: r.paid, fee_pct: r.fee_pct, fee: r.status === 'done' && r.price ? r2(cTot(r.price, r) - dNet(r.price, r)) : '',
       accepted_at: r.accepted_at, done_at: r.done_at, vf_ref: r.vf_ref, no_show: r.no_show, item_cost: r.item_cost, buy_total: r.buy_total, dep_amount: r.dep_amount, dep_ref: r.dep_ref, cancel_by: {client: 'العميل', driver: 'السواق'}[r.cancel_by] || '', cancel_reason: r.cancel_reason,
       refund_status: {due: 'لسه مارجعش', sent: 'مستني تأكيد العميل', denied: 'العميل بيقول مرجعش', review: 'عند الإدارة', ok: 'اتقفل'}[r.refund_status] || '', refund_amount: r.refund_amount, refund_ref: r.refund_ref, owe_amt: r.owe_amt, owe_status: {due: 'لسه عليه', sent: 'مستني تأكيد السواق', denied: 'السواق بيقول موصلتش', ok: 'اتدفعت', void: 'اتلغت'}[r.owe_status] || '', cancel_fee: r.cancel_fee, back_amt: r.back_amt, back_status: r.back_status ? backTxt(r) : '', closed_by: {auto: 'لوحده', admin: 'الأدمن'}[r.closed_by] || '', id: r.id}));
     blob = xlsxBlob([
@@ -2167,7 +2180,7 @@ function admin() {
   const nfb = (S.fb || []).filter(x => x.status === 'new').length;
   const tabs = [['pending', 'سواقين جداد (' + S.pending.length + ')'], ['live', 'الطلبات'], ['owe', '👥 عليهم فلوس' + (S.oweAll?.length ? ' (' + S.oweAll.length + ')' : '')], ['fb', 'الشكاوى' + (nfb ? ' (' + nfb + ')' : '')], ['settle', 'الحساب اليومي'], ['drivers', 'السواقين'], ['people', 'العملاء والسواقين'], ['warn', 'الإنذارات'], ['settings', 'الإعدادات']];
   let body = '';
-  if (S.aTab === 'pending') body = S.pending.length ? S.pending.map(p => `<div class="card"><div class="row"><div class="av" style="flex:0 0 auto">${ini(p.name)}</div><div style="flex:4"><b>${esc(p.name)}</b> <span class="tag">${p.vehicle_type === 'car' ? 'عربية' : 'موتوسيكل'}</span><br><small style="color:var(--mute)">${esc(p.vehicle_desc)} · <a href="tel:${esc(p.phone)}" dir="ltr">${esc(p.phone)}</a> · <span dir="ltr">${esc(p.email)}</span></small>${pinfo(p.id)}</div></div>
+  if (S.aTab === 'pending') body = S.pending.length ? S.pending.map(p => `<div class="card"><div class="row"><div class="av" style="flex:0 0 auto">${ini(p.name)}</div><div style="flex:4"><b>${esc(p.name)}</b> <span class="tag">${p.vehicle_type === 'car' ? 'عربية' : 'موتوسيكل'}</span><br><small style="color:var(--mute)">${esc(p.vehicle_desc)} · <a href="tel:${esc(p.phone)}" dir="ltr">${esc(p.phone)}</a> · <span dir="ltr">${esc(p.email)}</span>${p.wallet ? `<br>💳 المحفظة: <span dir="ltr">${esc(p.wallet)}</span>` : ''}</small>${pinfo(p.id)}</div></div>
     <div class="docs">${DOCS.map(([k, l]) => { const u = S.urls[(p.docs || {})[k]]; return `<figure>${u ? `<a href="${esc(u)}" target="_blank" rel="noopener"><div class="ph"><img src="${esc(u)}" alt="${l}"></div></a>` : `<div class="ph">${DOC}</div>`}${l}</figure>`; }).join('')}</div>
     <div class="row"><button class="btn sm" data-act="approve" data-id="${esc(p.id)}">موافقة</button><button class="btn sm bad" data-act="reject" data-id="${esc(p.id)}">رفض</button></div></div>`).join('') : '<div class="card empty">مفيش سواقين مستنيين مراجعة</div>';
   if (S.aTab === 'live') body = liveTab();
@@ -2197,11 +2210,11 @@ function admin() {
     <div class="row"><button class="btn sm" data-act="alarm-try">🔊 اسمع الصوت</button>${S.push === 'on' ? '<button class="btn sm alt" data-act="alert-try">ابعتلي إشعار تجربة</button>' : S.push === 'off' ? '<button class="btn sm alt" data-act="push-on">شغّل الإشعارات</button>' : ''}</div>
     <p class="hint" style="text-align:start">والتطبيق مقفول، الموبايل بيستخدم نغمة إشعاراته هو. علشان تميّزها: إعدادات الموبايل ← التطبيقات ← وديها ← الإشعارات ← الصوت، واختار نغمة عالية</p></div>
   <div class="card"><h3>إعدادات الفلوس</h3><p class="sub">نسبة وديها بقت في الزرار اللي فوق «غيّر النسبة»</p>
-    <label for="pvf">رقم فودافون كاش بتاع وديها (السواقين بيحوّلوا عليه نسبتك)</label><input id="pvf" dir="ltr" value="${fv('pvf', S.settings.vf_number)}">
+    <label for="pvf">رقم محفظة وديها (السواقين بيحوّلوا عليه نسبتك)</label><input id="pvf" dir="ltr" value="${fv('pvf', S.settings.vf_number)}">
     <label for="plim">«هاتلي حاجة»: أقصى تمن حاجات من غير ما العميل يحوّله للسواق مقدم (جنيه)</label><input id="plim" type="number" min="0" value="${fv('plim', S.settings.new_client_limit ?? 150)}">
     <h3 style="margin-top:20px">💰 حسابات السواقين</h3>
     <div class="row"><div><label for="pms">السواق يحوّل لما اللي عليه يوصل (جنيه)</label><input id="pms" type="number" min="1" value="${fv('pms', S.settings.min_settle ?? 50)}"></div><div><label for="psd">أو كل كام يوم</label><input id="psd" type="number" min="1" max="30" value="${fv('psd', S.settings.settle_days ?? 7)}"></div></div>
-    <div class="row"><div><label for="pmp">أقل سعر للتوصيل (جنيه)</label><input id="pmp" type="number" min="1" value="${fv('pmp', S.settings.min_price ?? 5)}"></div><div><label for="pvfee">مصاريف تحويل فودافون كاش (في رد المقدم، على اللي لغى)</label><input id="pvfee" type="number" min="0" step="0.5" value="${fv('pvfee', S.settings.vf_fee ?? 1)}"></div></div>
+    <div class="row"><div><label for="pmp">أقل سعر للتوصيل (جنيه)</label><input id="pmp" type="number" min="1" value="${fv('pmp', S.settings.min_price ?? 5)}"></div><div><label for="pvfee">مصاريف التحويل (في رد المقدم، على اللي لغى)</label><input id="pvfee" type="number" min="0" step="0.5" value="${fv('pvfee', S.settings.vf_fee ?? 1)}"></div></div>
     <div class="row"><div><label for="pover">تمن الحاجات يزيد كام % من غير موافقة العميل</label><input id="pover" type="number" min="0" max="100" value="${fv('pover', S.settings.over_pct ?? 10)}"></div><div><label for="pcmax">كام إلغاء في الشهر بإنذار</label><input id="pcmax" type="number" min="1" max="20" value="${fv('pcmax', S.settings.cancel_max ?? 3)}"></div></div>
     <button class="btn" data-act="save-set">حفظ</button></div>
   <div class="card"><h3>💾 نسخة احتياطية</h3><p class="sub">نزّل كل بيانات الموقع على جهازك: المشاوير، السواقين والعملاء بأرقامهم، التقفيلات، تحويلات السواقين، التقييمات، الرسايل والشكاوى. الصور مش بتنزل معاها. اعملها مرة كل أسبوع وخلّيها في مكان أمان (فلاشة أو Google Drive)، لأن فيها أرقام وبيانات الناس</p>
@@ -2293,11 +2306,13 @@ async function act(a, d) {
     case 'reload': await loadMe(); await loadRole(); break;
     case 'save-profile': {
       const join = !S.editMe && (S.cView === 'join' || S.f.join === 'driver');
-      const name = val('name') || me.name || '', phone = (val('phone') || me.phone || '').replace(/\s/g, '');
+      const name = val('name') || me.name || '', phone = cleanNum(val('phone') || me.phone), wallet = walNow(), needW = join || me.role === 'driver';
       const nParts = name.trim().split(/\s+/);
       if (nParts.length < 3 || nParts.some(x => x.length < 2)) return toast('اكتب اسمك ثلاثي على الأقل (اسمك واسم والدك واسم جدك)');
-      if (!/^01\d{9}$/.test(phone)) return toast('اكتب رقم موبايل صحيح من 11 رقم');
-      const upd = {name, phone};
+      if (!phone || (phone !== me.phone && !isMob(phone))) return toast('اكتب رقم موبايل صحيح من 11 رقم، ويكون بيستقبل مكالمات');
+      if (needW && !wallet) return toast('اكتب رقم محفظتك الإلكترونية');
+      if (wallet && !isMob(wallet) && (needW || !isIpa(wallet))) return toast(needW ? 'رقم المحفظة لازم يكون 11 رقم' : 'اكتب رقم المحفظة من 11 رقم، أو عنوان إنستا باي زي name@instapay');
+      const upd = {name, phone, wallet: wallet || null};
       const P = S.person || {};
       const per = {id: me.id, birth_date: bdVal(), gender: S.f.gender || P.gender, area: (val('area') || P.area || '').trim(),
         marital: val('marital') || P.marital, job: S.f.job || P.job, job_title: (S.f.job || P.job) === 'working' ? ((val('jobt') || P.job_title || '').trim() || null) : null, updated_at: new Date().toISOString()};
@@ -2323,7 +2338,7 @@ async function act(a, d) {
       if (pe.error) throw pe.error;
       ['bd', 'bm', 'by', 'area', 'marital', 'jobt', 'gender', 'job'].forEach(k => delete S.f[k]);
       DOCS.forEach(([k]) => delete files[k]);
-      if (S.editMe) { ['name', 'phone'].forEach(k => delete S.f[k]); S.editMe = false; await loadMe(); await loadRole(); await loadMy(); toast('بياناتك اتحفظت ✅'); break; }
+      if (S.editMe) { ['name', 'phone', 'wallet'].forEach(k => delete S.f[k]); S.editMe = false; await loadMe(); await loadRole(); await loadMy(); toast('بياناتك اتحفظت ✅'); break; }
       S.cView = 'home';
       await loadMe(); await loadRole(); toast(join ? 'بياناتك اتبعتت للمراجعة' : 'أهلاً بيك'); break;
     }
@@ -2386,17 +2401,18 @@ async function act(a, d) {
       const {error} = await sb.rpc('reply_feedback', {p_id: +d.id, p_reply: r}); if (error) throw error;
       delete S.f['fbr-' + d.id]; await loadFb(); toast(a === 'fb-reply' ? 'الرد اتبعت' : 'اتقفلت'); break;
     }
-    case 'edit-me': S.editMe = true; ['name', 'phone', 'bd', 'bm', 'by', 'area', 'marital', 'jobt', 'gender', 'job'].forEach(k => delete S.f[k]); scrollTo(0, 0); break;
+    case 'edit-me': S.editMe = true; ['name', 'phone', 'wallet', 'bd', 'bm', 'by', 'area', 'marital', 'jobt', 'gender', 'job'].forEach(k => delete S.f[k]); scrollTo(0, 0); break;
+    case 'wal-same': { const p = cleanNum(val('phone') || me.phone); if (!isMob(p)) return toast('اكتب رقم الموبايل الأول'); S.f.wallet = p; break; }
     case 'edit-cancel': S.editMe = false; scrollTo(0, 0); break;
     case 'dep-refund': {
       const ref = val('rref-' + d.id);
-      if (ref.length < 4) return toast('اكتب رقم العملية من رسالة فودافون كاش');
+      if (ref.length < 4) return toast('اكتب رقم العملية من رسالة التحويل');
       const {error} = await sb.rpc('dep_refund', {p_req: d.id, p_ref: ref});
       if (error) throw error; delete S.f['rref-' + d.id]; await loadDriver(); toast('العميل اتبلّغ إنك رجّعتله الفلوس، مستنيينه يأكد'); break;
     }
     case 'dep-sent': {
       const pick = depPick(S.cur), half = pick === 'half', ref = val('dref'); if (!pick) return toast('اختار هتحوّل كام الأول');
-      if (ref.length < 4) return toast('اكتب رقم عملية التحويل من رسالة فودافون كاش');
+      if (ref.length < 4) return toast('اكتب رقم عملية التحويل من رسالة التحويل');
       const {error} = await sb.rpc('dep_sent', {p_req: S.cur.id, p_half: half, p_ref: ref});
       if (error) throw error; delete S.f.dref; delete S.f.dhalf; try { localStorage.removeItem('wd-dep-' + S.cur.id); } catch (e) {} await loadClient(); toast('السواق وصله إنك حوّلت'); break;
     }
@@ -2476,7 +2492,7 @@ async function act(a, d) {
       URL.revokeObjectURL(files.rcpt.url); delete files.rcpt; delete S.f.btot; await loadDriver(); toast('تمام، الحساب اتحدّث عند العميل'); break;
     }
     case 'dep-deny': {
-      if (!confirm('متأكد إن التحويل موصلكش؟ راجع رسايل فودافون كاش الأول')) return;
+      if (!confirm('متأكد إن التحويل موصلكش؟ راجع رسايل المحفظة الأول')) return;
       const {error} = await sb.rpc('dep_deny', {p_req: S.cur.id}); if (error) throw error; await loadDriver(); toast('العميل اتبلّغ يراجع التحويل'); break;
     }
     case 'never-came': {
@@ -2485,7 +2501,7 @@ async function act(a, d) {
     }
     case 'owe-paid': {
       const ref = val('oref-' + d.id);
-      if (ref.length < 4) return toast('اكتب رقم العملية من رسالة فودافون كاش');
+      if (ref.length < 4) return toast('اكتب رقم العملية من رسالة التحويل');
       const {error} = await sb.rpc('owe_paid', {p_req: d.id, p_ref: ref});
       if (error) throw error; delete S.f['oref-' + d.id]; await loadClient(); toast('السواق وصله إنك دفعت، مستنيينه يأكد'); break;
     }
@@ -2495,7 +2511,7 @@ async function act(a, d) {
       const {error} = await sb.rpc('back_choose', {p_req: d.id, p_tip: tip}); if (error) { await loadClient(); render(); throw error; } await loadClient(); toast(tip ? 'السواق عرف إنك سبتله الباقي 🎁' : 'السواق عرف إنك عاوز الباقي'); break;
     }
     case 'back-cash': case 'back-vf': {
-      const vf = a === 'back-vf', ref = val('bref-' + d.id); if (vf && ref.length < 4) return toast('اكتب رقم العملية من رسالة فودافون كاش');
+      const vf = a === 'back-vf', ref = val('bref-' + d.id); if (vf && ref.length < 4) return toast('اكتب رقم العملية من رسالة التحويل');
       if (!vf && !confirm('متأكد إنك اديت الباقي للعميل في إيده؟ هنسأله يأكد')) return;
       const {error} = await sb.rpc('back_sent', {p_req: d.id, p_ref: vf ? ref : null}); if (error) throw error;
       delete S.f['bref-' + d.id]; await loadDriver(); toast('العميل وصله، مستنيينه يأكد'); break;
@@ -2522,7 +2538,7 @@ async function act(a, d) {
     }
     case 'owe-yes': case 'owe-no': {
       const ok = a === 'owe-yes', x = S.owes.find(z => z.id === d.id);
-      if (!confirm(ok ? `متأكد إن ${money(x?.owe_amt)} وصلتك؟ العميل هيتشال من القايمة ويقدر يطلب تاني، ونسبة وديها هتتضاف على حسابك` : 'متأكد إن الفلوس موصلتش؟ راجع رسايل فودافون كاش الأول')) return;
+      if (!confirm(ok ? `متأكد إن ${money(x?.owe_amt)} وصلتك؟ العميل هيتشال من القايمة ويقدر يطلب تاني، ونسبة وديها هتتضاف على حسابك` : 'متأكد إن الفلوس موصلتش؟ راجع رسايل المحفظة الأول')) return;
       const {error} = await sb.rpc('owe_answer', {p_req: d.id, p_ok: ok, ...(ok && d.way ? {p_way: d.way} : {})}); if (error) throw error;
       await loadDriver(); toast(ok ? 'تمام، الموضوع خلص' : 'العميل والإدارة اتبلّغوا'); break;
     }
@@ -2534,7 +2550,7 @@ async function act(a, d) {
       delete S.f['oamt-' + d.id]; await loadAdmin(); toast('السواق والعميل اتبلّغوا بالقرار'); break;
     }
     case 'ref-yes': case 'ref-no': {
-      if (a === 'ref-no' && !confirm('متأكد إن الفلوس موصلتش؟ راجع رسايل فودافون كاش الأول')) return;
+      if (a === 'ref-no' && !confirm('متأكد إن الفلوس موصلتش؟ راجع رسايل المحفظة الأول')) return;
       const {error} = await sb.rpc('refund_answer', {p_req: d.id, p_ok: a === 'ref-yes'}); if (error) throw error;
       await loadClient(); toast(a === 'ref-yes' ? 'تمام، شكراً' : 'السواق والإدارة اتبلّغوا'); break;
     }
@@ -2609,7 +2625,7 @@ async function act(a, d) {
     }
     case 'a-hidden': { S.showHidden = !S.showHidden; await loadAdmin(); break; }
     case 'a-close': {
-      const cxl = d.how.startsWith('cancel'), msg = cxl ? `متأكد إنك عاوز تلغي المشوار ده، والسبب من ${d.how === 'cancel_d' ? 'السواق' : 'العميل'}؟` : `متأكد إن المشوار خلص واتدفع ${d.how === 'vf' ? 'فودافون كاش' : 'كاش'}؟`;
+      const cxl = d.how.startsWith('cancel'), msg = cxl ? `متأكد إنك عاوز تلغي المشوار ده، والسبب من ${d.how === 'cancel_d' ? 'السواق' : 'العميل'}؟` : `متأكد إن المشوار خلص واتدفع ${d.how === 'vf' ? 'محفظة إلكترونية' : 'كاش'}؟`;
       if (!confirm(msg)) return;
       const {error} = await sb.rpc('admin_close', {p_req: d.id, p_how: d.how});
       if (error) throw error; await loadAdmin(); toast(cxl ? 'المشوار اتلغى' : 'المشوار اتقفل'); break;
@@ -2656,7 +2672,7 @@ async function act(a, d) {
       const q = S.cur, msg = stageMsg(q);
       const {error} = await sb.rpc('advance_stage', {p_req: q.id, p_msg: msg});
       if (error) throw error;
-      if (q.stage >= 2) toast(q.pay === 'cash' ? 'المشوار خلص، استلم ' + money(cTot(q.price, q)) + ' كاش' : 'المشوار خلص، والدفع فودافون كاش');
+      if (q.stage >= 2) toast(q.pay === 'cash' ? 'المشوار خلص، استلم ' + money(cTot(q.price, q)) + ' كاش' : 'المشوار خلص، والدفع محفظة إلكترونية');
       await loadDriver(); break;
     }
     case 'approve': case 'reject': {
@@ -2670,7 +2686,7 @@ async function act(a, d) {
     case 'confirm': { const {error} = await sb.rpc('confirm_paid', {p_req: d.id}); if (error) throw error; await loadAdmin(); toast('اتأكد الدفع، والحساب اتحدّث'); break; }
     case 'pay-send': {
       const key = d.drv || 'me', ref = val('pref-' + key);
-      if (ref.length < 4) return toast('اكتب رقم العملية من رسالة فودافون كاش');
+      if (ref.length < 4) return toast('اكتب رقم العملية من رسالة التحويل');
       const {error} = await sb.rpc('pay_send_all', d.drv ? {p_ref: ref, p_driver: d.drv} : {p_ref: ref});
       if (error) throw error;
       delete S.f['pref-' + key];
@@ -2678,7 +2694,7 @@ async function act(a, d) {
       break;
     }
     case 'pay-ok': case 'pay-no': {
-      if (a === 'pay-no' && !confirm('متأكد إن الفلوس موصلتش؟ هتأكد من رسايل فودافون كاش الأول')) return;
+      if (a === 'pay-no' && !confirm('متأكد إن الفلوس موصلتش؟ هتأكد من رسايل المحفظة الأول')) return;
       const {error} = await sb.rpc('pay_answer', {p_id: d.id, p_ok: a === 'pay-ok'});
       if (error) throw error;
       if (me.role === 'admin') await loadAdmin(); else await loadDriver();
@@ -2843,7 +2859,7 @@ const HELP = {
     ['وديها بتعمل إيه؟', 'وديها ايه خدمه بتعمل', () => 'بتطلب حاجة تتجاب أو تتوصل، أو تحجز عربية. السواقين يبعتولك أسعارهم وانت تختار اللي يعجبك.'],
     ['أسجّل إزاي؟', 'اسجل تسجيل حساب ادخل دخول', () => 'دوس «اطلب دلوقتي»، واكتب إيميلك. هيجيلك كود على الإيميل، اكتبه وكمّل بياناتك. بتعمل كده مرة واحدة.'],
     ['الكود موصلنيش', 'كود موصلش رساله ايميل سبام', () => 'استنى دقيقة وبص في «البريد غير المرغوب» أو Spam. ولو الإيميل مكتوب غلط ارجع صلّحه واطلب كود جديد.'],
-    ['هدفع كام؟', 'سعر اسعار كام ادفع فلوس', () => 'السعر بيحدده السواق، وانت بتشوف كل الأسعار قبل ما توافق. الدفع كاش أو فودافون كاش.'],
+    ['هدفع كام؟', 'سعر اسعار كام ادفع فلوس', () => 'السعر بيحدده السواق، وانت بتشوف كل الأسعار قبل ما توافق. الدفع كاش أو على المحفظة.'],
     ['عاوز أشتغل سواق', 'سواق اشتغل شغل', () => 'دوس «اشتغل سواق» وسجّل بياناتك وصور البطاقة والرخصة والمركبة. الإدارة بتراجعهم، وبعد الموافقة الطلبات توصلك.']
   ],
   client: [
@@ -2857,20 +2873,20 @@ const HELP = {
     ['التمن طلع أغلى', 'اغلى غالي تمن زاد فاتوره', () => 'لو التمن زاد كتير، السواق لازم يسألك قبل ما يشتري. دوس «موافق، اشتري» أو «مش موافق»، أو «غيّر الأوردر» لو حابب حاجة على قدك. وأي زيادة بتظهرلك في سطر لوحدها في الحساب. لو السواق طلب زيادة مش ظاهرة في الحساب، ماتدفعهاش.', ['افتح مشواري', 'trip']],
     ['عاوز ألغي الطلب', 'الغي الغاء كنسل', () => `قبل ما تختار سواق، الإلغاء مجاني. بعد الاتفاق وقبل ما يشتري تقدر تلغي من تحت في صفحة المشوار، بس كل ${+S.settings?.cancel_max || 3} إلغاءات في الشهر بإنذار. ولو السواق كان راح فعلاً، بيبقى عليك التوصيل بس، والمبلغ بيظهرلك قبل ما تأكد. بعد ما يشتري كلّم الإدارة.`, ['افتح مشواري', 'trip']],
     ['عاوز أغيّر الأوردر', 'اغير تغيير اعدل تعديل اوردر', () => 'قبل ما السواق يشتري، افتح «عاوز تغيّر الأوردر؟» تحت في صفحة المشوار، وغيّر الحاجات وتمنها. السواق يوافق والحساب يتعدّل لوحده.', ['افتح مشواري', 'trip']],
-    ['ليا باقي عند السواق', 'باقي الباقي فكه', () => 'لو الحاجات طلعت أرخص من اللي حوّلته بـ 5 ج أو أكتر، هيظهرلك الباقي. اختار يرجعلك كاش أو فودافون كاش، أو تسيبه للسواق. ولو قال رجّعه وموصلكش دوس «موصلنيش».', ['افتح الرئيسية', 'home']],
+    ['ليا باقي عند السواق', 'باقي الباقي فكه', () => 'لو الحاجات طلعت أرخص من اللي حوّلته بـ 5 ج أو أكتر، هيظهرلك الباقي. اختار يرجعلك كاش أو على المحفظة، أو تسيبه للسواق. ولو قال رجّعه وموصلكش دوس «موصلنيش».', ['افتح الرئيسية', 'home']],
     ['أكلّم السواق إزاي؟', 'اكلم رقم اتصل رساله', () => 'من صفحة المشوار افتح «كلّم السواق» وابعتله رسالة أو صورة. رقمه بيظهرلك لما يستلم الحاجة، أو لو محتاج تحوّله مقدم.', ['افتح مشواري', 'trip']]
   ],
   driver: [
     ['مش بتجيلي طلبات', 'طلبات مفيش مش بتجيلي بيجيلي اوردر', () => 'اتأكد إن الزرار الكبير فوق مكتوب عليه «انت متاح» والإشعارات شغالة. وماينفعش تاخد طلب جديد لو عندك مشوار لسه ماأكدتش تسليمه، أو عليك مبلغ متأخر لوديها، أو مقدم لازم يرجع لعميل.', ['افتح الرئيسية', 'home']],
     ['كتبت سعر غلط', 'سعر غلط اعدل تعديل اسحب', () => 'طول ما العميل ماوافقش، افتح «عدّل سعرك أو اسحبه» تحت الطلب وغيّره.', ['افتح الطلبات', 'home']],
     ['التمن طلع أغلى', 'اغلى غالي تمن زاد فاتوره', () => 'اكتب التمن الفعلي. لو أعلى من المسموح هيظهرلك «اسأل العميل الأول». ماتشتريش غير لما يوافق. ولو التمن اتغيّر بعد ما اشتريت، دوس «تمن الحاجات اتغيّر؟» واكتب التمن الجديد كله، علشان ينزل في الحساب.', ['افتح مشواري', 'trip']],
-    ['العميل لغى بعد ما روحت', 'لغى الغى روحت توصيله عليه', () => 'توصيلتك محفوظة. لو كان دافع مقدم بتخصمها منه، ولو كاش هتلاقي العميل في «فلوسي» تحت «عملاء عليهم فلوس ليك». لما تاخدهم كاش أو فودافون أكّد من هناك، ونسبة وديها بتتحسب بعد التأكيد بس.', ['افتح فلوسي', 'acct']],
+    ['العميل لغى بعد ما روحت', 'لغى الغى روحت توصيله عليه', () => 'توصيلتك محفوظة. لو كان دافع مقدم بتخصمها منه، ولو كاش هتلاقي العميل في «عليهم فلوس» في الشريط اللي تحت. لما تاخدهم كاش أو على المحفظة أكّد من هناك، ونسبة وديها بتتحسب بعد التأكيد بس.', ['افتح فلوسي', 'acct']],
     ['حاجة مش موجودة', 'موجوده ناقص مش لاقي بديل', () => 'افتح «في حاجة مش موجودة؟» واكتب اسمها. العميل هيرد عليك. لو ماردّش 5 دقايق رقمه هيظهرلك، وتقدر تلغي من غير ما يتحسب عليك.', ['افتح مشواري', 'trip']],
     ['العميل مبيردش', 'مبيردش مردش عميل تحت البيت', () => 'لما توصل دوس «أنا تحت البيت». لو اشتريت الطلب، رقمه يظهرلك على طول فكلّمه. ولو مردّش 10 دقايق، اقفل المشوار من نفس المكان واختار الحاجات رجعت للمحل ولا لسه معاك، واللي ليك هيتسجّل عليه. في باقي المشاوير رقمه يظهر بعد 10 دقايق.', ['افتح مشواري', 'trip']],
     ['المستلم مش موجود', 'مستلم رفض ارجع', () => 'كلّمه من زرار «اتصل بالمستلم». لو مفيش فايدة افتح «المستلم مش موجود أو رفض؟» ورجّع الحاجة للعميل، وأجرتك زي ما هي.', ['افتح مشواري', 'trip']],
     ['ماستلمتش الفلوس', 'فلوس مدفعش استلمتش دفع', () => 'ماتدوسش «سلّمت واستلمت الفلوس». افتح «ماستلمتش الفلوس» واكتب حصل إيه، والإدارة هتراجع.', ['افتح مشواري', 'trip']],
     ['نسبة وديها بتتحسب إزاي؟', 'نسبه عمولة عليك وديها احول حساب', () => `نسبة العميل ونسبتك بيتجمعوا في «عليك لوديها» بعد كل مشوار يخلص. لما يوصلوا ${money(S.settings?.min_settle || 50)} أو ييجي ميعاد التحصيل، حوّلهم من «فلوسي» واكتب رقم العملية.`, ['افتح فلوسي', 'acct']],
-    ['المقدم موصلنيش', 'مقدم تحويل موصلش', () => 'راجع رسالة فودافون كاش نفسها. لو الفلوس موصلتش دوس «لأ، موصلنيش»، وماتشتريش حاجة غير لما توصلك.', ['افتح مشواري', 'trip']],
+    ['المقدم موصلنيش', 'مقدم تحويل موصلش', () => 'راجع رسالة التحويل نفسها. لو الفلوس موصلتش دوس «لأ، موصلنيش»، وماتشتريش حاجة غير لما توصلك.', ['افتح مشواري', 'trip']],
     ['عاوز ألغي المشوار', 'الغي الغاء كنسل عطل عطلت عطلان', () => `قبل ما تستلم الحاجة تقدر تلغي من تحت في صفحة المشوار، بس كل ${+S.settings?.cancel_max || 3} إلغاءات في الشهر بإنذار. لو العميل دفع مقدم لازم ترجّعه. بعد الاستلام كلّم الإدارة.`, ['افتح مشواري', 'trip']]
   ]
 };
