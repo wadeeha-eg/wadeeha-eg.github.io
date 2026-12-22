@@ -5,10 +5,11 @@ const $ = s => document.querySelector(s);
 const app = $('#app');
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const r2 = n => Math.round((+n || 0) * 100) / 100;
-const money = n => r2(n).toLocaleString('en-US', {maximumFractionDigits: 2}) + ' ج';
+const money = n => r2(n).toLocaleString('en-US', {maximumFractionDigits: 2}) + '\u00a0ج';
 const pad = n => String(n).padStart(2, '0');
 const dstr = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
-const hm = t => { const d = new Date(t); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
+const t12 = v => { const m = /^(\d{1,2}):(\d{2})/.exec(v || ''); if (!m) return v || ''; const h = +m[1]; return (h % 12 || 12) + ':' + m[2] + '\u00a0' + (h < 12 ? 'ص' : 'م'); };
+const hm = t => { const d = new Date(t), h = d.getHours(); return (h % 12 || 12) + ':' + pad(d.getMinutes()) + '\u00a0' + (h < 12 ? 'ص' : 'م'); };
 const ini = n => esc((n || '؟').trim()[0] || '؟');
 const sum = (a, f) => a.reduce((s, x) => s + (+f(x) || 0), 0);
 // نسبة وديها: العميل بيدفع السعر + نسبته، والسواق بياخد السعر − نسبته
@@ -298,9 +299,10 @@ function render() {
   let s1, s2; try { s1 = a.selectionStart; s2 = a.selectionEnd; } catch (e) {}
   app.className = S.me && S.me.role === 'admin' ? 'wide' : '';
   app.innerHTML = view();
-  $('#whoMe').innerHTML = S.me ? `<span class="rolechip">${roleTxt()}</span><br>${esc(S.me.name || S.me.email)}<br>${S.me.name ? `<button data-act="my">👤 حسابي</button> ` : ''}<button data-act="logout">خروج</button>` : '';
+  $('#whoMe').innerHTML = S.me ? `<span class="rolechip">${roleTxt()}</span><span class="me-n">${esc(S.me.name || S.me.email)}</span><span class="me-b">${S.me.name ? `<button data-act="my">حسابي</button>` : ''}<button data-act="logout">خروج</button></span>` : '';
   if (id) { const e = document.getElementById(id); if (e && e.tagName !== 'BUTTON') { e.focus(); try { e.setSelectionRange(s1, s2); } catch (x) {} } }
   placeMarker();
+  heroTick();
 }
 function view() {
   if (!S.me) return login();
@@ -332,7 +334,7 @@ function myPage() {
     ${tr('تقييمك', stars(m.rating, m.rating_count))}
     ${tr(drv ? 'مشاوير وصّلتها' : 'طلبات خلصت', String(my.done ?? '…'))}
     ${my.live ? tr('شغّالة دلوقتي', String(my.live)) : ''}
-    ${tr('معانا من', m.created_at ? new Date(m.created_at).toLocaleDateString('ar-EG', {day: 'numeric', month: 'long', year: 'numeric'}) : '')}
+    ${tr('معانا من', m.created_at ? new Date(m.created_at).toLocaleDateString('ar-EG-u-nu-latn', {day: 'numeric', month: 'long', year: 'numeric'}) : '')}
     ${drv ? tr('المركبة', `${m.vehicle_type === 'car' ? '🚗' : '🛵'} ${esc(m.vehicle_desc || '')}`) : ''}
     ${drv ? tr('حالة حسابك', m.driver_status === 'approved' ? '<span class="tag ok">متفعّل ✅</span>' : m.driver_status === 'rejected' ? '<span class="tag warn">اترفض</span>' : '<span class="tag warn">تحت المراجعة</span>') : ''}
   </table></div>
@@ -506,7 +508,7 @@ function route(r) {
   const row = (k, v) => `<div><em>${k}</em><span>${v}</span></div>`;
   let h = '';
   if (Array.isArray(r.stops) && r.stops.length) {
-    h += r.stops.map((x, i) => `<div class="rstop"><em>📍 مكان ${i + 1}</em><span><b>${esc(x.place)}</b>${x.addr ? ' · ' + esc(x.addr) : ''}<br>${esc(x.items)}<br><small>حوالي ${money(+x.cost || 0)}</small></span></div>`).join('');
+    h += r.stops.map((x, i) => `<div class="rstop"><div class="rs-h"><b>📍 ${r.stops.length > 1 ? (i + 1) + '. ' : ''}${esc(x.place)}</b><span>حوالي ${money(+x.cost || 0)}</span></div>${x.addr ? `<small>${esc(x.addr)}</small>` : ''}<p>${esc(x.items)}</p></div>`).join('');
     h += row('💰 الإجمالي', `حوالي ${money(r.item_cost)}${r.need_deposit ? ' · هيتدفع للسواق مقدم' : ''}`);
     if (r.if_missing) h += row('لو مش موجودة', MISS[r.if_missing] || '');
     h += `<div><em>🏠 إلى</em><b>${esc(r.to_text)}</b></div>`;
@@ -516,11 +518,11 @@ function route(r) {
       h += row('📦 الحاجات', r.items.map(x => '• ' + esc(x)).join('<br>'));
       if (r.size || r.fragile) h += row('الحجم', `${r.size ? SIZE[r.size][0] + ' (' + SIZE[r.size][1] + ')' : ''}${r.fragile ? ' · <b class="warn">⚠️ قابلة للكسر</b>' : ''}`);
       if (r.receiver) h += row('هيستلمها', esc(r.receiver));
-      h += row('⏰ الاستلام', r.pickup_at ? new Date(r.pickup_at).toLocaleString('ar-EG', {weekday: 'long', day: 'numeric', month: 'numeric', hour: 'numeric', minute: '2-digit'}) : 'دلوقتي');
+      h += row('⏰ الاستلام', r.pickup_at ? new Date(r.pickup_at).toLocaleString('ar-EG-u-nu-latn', {weekday: 'long', day: 'numeric', month: 'numeric', hour: 'numeric', minute: '2-digit'}) : 'دلوقتي');
     } else if (r.what) h += row('الطلب', esc(r.what));
     if (r.item_cost) h += row('تمنها', `حوالي ${money(r.item_cost)}${r.need_deposit ? ' · هيتدفع للسواق مقدم' : ''}`);
   }
-  if (r.kind === 'car') h += row('الميعاد', `${esc(r.ride_date || '')} ${esc(r.ride_time || '')} · ${esc(r.cars)} عربية${r.note ? ' · ' + esc(r.note) : ''}`);
+  if (r.kind === 'car') h += row('الميعاد', `${esc(r.ride_date || '')} ${esc(t12(r.ride_time))} · ${esc(r.cars)} عربية${r.note ? ' · ' + esc(r.note) : ''}`);
   else if (r.note) h += row('تفاصيل', esc(r.note));
   return `<div class="route">${h}</div>`;
 }function updList(q) {
@@ -608,6 +610,92 @@ function msgBox(q, quick) {
   <button class="btn sm" data-act="send-msg" style="flex:0 0 auto">ابعت</button></div>`;
 }
 
+// ---------- الهيرو: رسمة كرتونية بتتحرك وانت بتسكرول ----------
+// --p = قد إيه سكرول (0 لـ 1)، --e = نفس الحركة بس بتهدى في الآخر، --b = فرملة الموتوسيكل
+const RM = matchMedia('(prefers-reduced-motion: reduce)');
+const wheel = (x, y, r) => `<g class="wh"><circle cx="${x}" cy="${y}" r="${r}" fill="#13253a"/><circle cx="${x}" cy="${y}" r="${r * .45}" fill="#dfe7f1"/><path d="M${x} ${y - r + 3}V${y + r - 3}M${x - r + 3} ${y}H${x + r - 3}" stroke="#5f6f82" stroke-width="2"/></g>`;
+const city = `<g class="far" fill="#14365a"><rect x="-40" y="96" width="50" height="70" rx="4"/><rect x="16" y="76" width="40" height="90" rx="4"/><rect x="62" y="104" width="56" height="62" rx="4"/><rect x="200" y="88" width="46" height="78" rx="4"/><rect x="252" y="110" width="60" height="56" rx="4"/><rect x="318" y="84" width="44" height="82" rx="4"/>
+  <g fill="#ffd34d55"><rect x="24" y="88" width="6" height="6"/><rect x="40" y="88" width="6" height="6"/><rect x="24" y="104" width="6" height="6"/><rect x="210" y="100" width="6" height="6"/><rect x="226" y="116" width="6" height="6"/><rect x="330" y="96" width="6" height="6"/><rect x="72" y="116" width="6" height="6"/></g></g>`;
+const road = `<rect y="160" width="360" height="40" fill="#0b1f33"/><line class="dash" x1="-260" y1="180" x2="620" y2="180" stroke="#ffffff66" stroke-width="3" stroke-dasharray="24 24"/>`;
+const greet = () => { const h = new Date().getHours(), am = h >= 5 && h < 12; return (am ? 'صباح الخير' : 'مساء الخير') + ' يا ' + esc((S.me.name || '').split(' ')[0]) + (am ? ' ☀️' : ' 🌙'); };
+function hero(kind) {
+  const on = S.me.online;
+  let art;
+  const sub = kind === 'client' ? 'اطلب أي حاجة، وهتوصلك لحد باب البيت'
+    : kind === 'car' ? (on ? 'انت متاح، وحجوزات الأفراح والمشاوير هتوصلك' : 'افتح «متاح» تحت والحجوزات هتجيلك')
+    : (on ? 'انت متاح، والطلبات هتوصلك أول بأول' : 'افتح «متاح» تحت والطلبات هتجيلك');
+  if (kind === 'moto') {
+    art = `${city}${road}<g class="mv"><g transform="translate(150 66)">
+      ${on ? '<circle class="ring" cx="90" cy="70" r="70" fill="none" stroke="#5fd197" stroke-width="3"/>' : ''}
+      <g class="smk"><circle cx="2" cy="98" r="9" fill="#ffffff55"/><circle cx="-16" cy="92" r="12" fill="#ffffff33"/><circle cx="-34" cy="98" r="8" fill="#ffffff22"/></g>
+      <g class="tilt"><ellipse cx="100" cy="111" rx="76" ry="5" fill="#00000066"/>
+      <rect x="18" y="22" width="54" height="46" rx="8" fill="#e2580c"/><rect x="18" y="22" width="54" height="12" rx="6" fill="#ff8a3d"/><rect x="66" y="22" width="6" height="46" fill="#b8460a"/>
+      <rect x="31" y="44" width="28" height="4" rx="2" fill="#ffffffaa"/><rect x="37" y="52" width="16" height="4" rx="2" fill="#ffffff77"/>
+      <path d="M40 70 L70 70 L118 64 Q140 62 150 74 L156 88 L44 90 Z" fill="#dfe7f1"/><path d="M44 84 L156 84 L156 90 L44 90 Z" fill="#b5c3d4"/>
+      <path d="M118 64 L136 30 L150 30" stroke="#13253a" stroke-width="6" fill="none" stroke-linecap="round"/>
+      <circle cx="96" cy="44" r="12" fill="#ffcf9e"/><path d="M83 41 Q96 20 109 41 Z" fill="#e2580c"/><rect x="86" y="54" width="22" height="20" rx="6" fill="#13253a"/>
+      <circle cx="160" cy="72" r="5" fill="#ffd34d"/>
+      ${wheel(52, 92, 18)}${wheel(150, 92, 18)}</g></g></g>`;
+  } else if (kind === 'car') {
+    art = `<g class="star" fill="#fff"><circle cx="40" cy="30" r="1.6"/><circle cx="120" cy="18" r="1.2"/><circle cx="300" cy="26" r="1.6"/><circle cx="250" cy="60" r="1.1"/><circle cx="80" cy="70" r="1.2"/></g>
+      <circle cx="320" cy="40" r="14" fill="#ffe9a8" opacity=".9"/><circle cx="314" cy="36" r="14" fill="#0f2a44"/>${city}${road}
+      <g class="mv"><g transform="translate(118 60)">
+      ${on ? '<circle class="ring" cx="98" cy="72" r="80" fill="none" stroke="#5fd197" stroke-width="3"/>' : ''}
+      <polygon class="beam" points="188,80 330,52 330,118" fill="#ffd34d" opacity=".25"/>
+      <g class="tilt"><ellipse cx="98" cy="114" rx="90" ry="5" fill="#00000066"/>
+      <path d="M10 88 Q12 70 34 68 L58 50 Q66 44 80 44 L128 44 Q140 44 150 54 L168 68 Q186 70 188 86 L188 96 Q188 100 182 100 L16 100 Q10 100 10 94 Z" fill="#f3f5f8"/>
+      <path d="M64 54 Q70 49 80 49 L100 49 L100 66 L56 66 Z" fill="#8fc1ff"/><path d="M106 49 L128 49 Q138 49 146 58 L154 66 L106 66 Z" fill="#8fc1ff"/>
+      <path d="M12 90 H188" stroke="#d1dae6" stroke-width="3"/>
+      <path class="rib" d="M168 72 Q140 62 118 72 Q96 82 70 70" stroke="#ff8fb1" stroke-width="4" fill="none" stroke-linecap="round"/>
+      <circle cx="118" cy="72" r="6" fill="#ff5c93"/><circle cx="111" cy="68" r="4" fill="#ff8fb1"/><circle cx="125" cy="68" r="4" fill="#ff8fb1"/>
+      <circle cx="86" cy="42" r="5" fill="#ff5c93"/><circle cx="96" cy="40" r="5" fill="#fff"/><circle cx="106" cy="42" r="5" fill="#ff8fb1"/>
+      <circle cx="184" cy="82" r="5" fill="#ffd34d"/><rect x="8" y="80" width="6" height="6" rx="2" fill="#e2580c"/>
+      ${wheel(48, 100, 16)}${wheel(152, 100, 16)}</g></g></g>`;
+  } else {
+    art = `<g fill="#14365a"><rect x="110" y="20" width="70" height="44" rx="6"/><rect x="200" y="30" width="56" height="40" rx="6"/><rect x="130" y="136" width="80" height="44" rx="6"/><rect x="228" y="100" width="44" height="34" rx="6"/><rect x="0" y="140" width="90" height="50" rx="6"/></g>
+      <path d="M0 126 H360 M100 0 V200 M196 0 V200 M280 80 V200" stroke="#1d4670" stroke-width="12" fill="none"/>
+      <path d="M312 166 C 250 166, 250 112, 184 120 S 104 94, 66 104" stroke="#ffffff40" stroke-width="3" stroke-dasharray="5 7" fill="none"/>
+      <path id="hpath" class="route2" d="M312 166 C 250 166, 250 112, 184 120 S 104 94, 66 104" pathLength="400" stroke="#ff8a3d" stroke-width="4" stroke-dasharray="400" fill="none" stroke-linecap="round"/>
+      <g><rect x="292" y="150" width="40" height="28" rx="4" fill="#dfe7f1"/><rect x="288" y="143" width="48" height="10" rx="3" fill="#e2580c"/><rect x="306" y="162" width="12" height="16" fill="#8fc1ff"/></g>
+      <g><path d="M46 112 L64 94 L82 112 V132 H46 Z" fill="#dfe7f1"/><rect x="60" y="118" width="9" height="14" fill="#e2580c"/><circle cx="64" cy="76" r="9" fill="#e2580c"/><circle cx="64" cy="76" r="3.5" fill="#fff"/><path d="M57 81 L64 92 L71 81 Z" fill="#e2580c"/></g>
+      <g class="bag"><rect x="86" y="118" width="16" height="15" rx="3" fill="#ff8a3d"/><path d="M90 118 V114 Q94 108 98 114 V118" stroke="#ff8a3d" stroke-width="2" fill="none"/></g>
+      <g id="hdot" transform="translate(312 166)"><circle r="11" fill="#e2580c" stroke="#fff" stroke-width="2.5"/><rect x="-5" y="-5" width="10" height="9" rx="2" fill="#fff"/></g>`;
+  }
+  return `<div class="hgreet"><b>${greet()}</b><span>${sub}</span></div><div class="hero-wrap"><section class="hero" data-hero="${kind}" aria-hidden="true">
+    <svg viewBox="0 0 360 200" aria-hidden="true" preserveAspectRatio="xMidYMax slice">${art}</svg></section></div>`;
+}
+// بيحط مكان الحركة (p من 0 لـ 1) على الرسمة
+function heroSet(h, p) {
+  const e = 1 - Math.pow(1 - Math.min(1, p / .85), 3), b = p > .68 && p < 1 ? Math.sin((p - .68) / .32 * Math.PI) : 0;
+  h.style.setProperty('--p', p.toFixed(3)); h.style.setProperty('--e', e.toFixed(3)); h.style.setProperty('--b', b.toFixed(3));
+  h.classList.toggle('done', e > .98);
+  const path = h.querySelector('#hpath'), dot = h.querySelector('#hdot');
+  if (path && dot) { const pt = path.getPointAtLength(path.getTotalLength() * e); dot.setAttribute('transform', `translate(${pt.x.toFixed(1)} ${pt.y.toFixed(1)})`); }
+}
+// تشغيل الحركة لوحدها في ثانيتين (للصفحة القصيرة أو لما يدوس على الرسمة)
+function heroPlay(h) {
+  if (RM.matches) return heroSet(h, 1);
+  h.dataset.auto = '1'; const t0 = performance.now();
+  const step = now => { if (!h.isConnected) return; const p = Math.min(1, (now - t0) / 2000); heroSet(h, p); if (p < 1) requestAnimationFrame(step); };
+  requestAnimationFrame(step);
+}
+// بيتنادى مع كل سكرول وبعد كل رسم للشاشة
+function heroTick() {
+  const h = document.querySelector('.hero'); if (!h) return;
+  const w = h.parentElement, room = document.documentElement.scrollHeight - innerHeight;
+  // صفحة قصيرة مفيهاش سكرول كفاية: الهيرو مش بيتثبت والحركة بتشتغل لوحدها مرة واحدة
+  w.classList.toggle('short', room < 160);
+  if (RM.matches) return heroSet(h, 1);
+  if (room < 160) { if (!h.dataset.auto) heroPlay(h); return; }
+  if (h.dataset.auto) return; // اتشغلت لوحدها قبل كده، متبوظهاش
+  // الهيرو بيفضل ثابت تحت الهيدر طول ما الحركة شغالة (140 بكسل سكرول)، وبعدين يطلع لفوق عادي
+  const top = (document.querySelector('header')?.offsetHeight || 0) + 8; h.style.top = top + 'px';
+  heroSet(h, Math.max(0, Math.min(1, (top - w.getBoundingClientRect().top) / 140)));
+}
+document.addEventListener('click', ev => { const h = ev.target.closest && ev.target.closest('.hero'); if (h) heroPlay(h); });
+addEventListener('scroll', () => requestAnimationFrame(heroTick), {passive: true});
+addEventListener('resize', () => requestAnimationFrame(heroTick));
+
 // ---------- العميل ----------
 function client() {
   const r = S.cur;
@@ -620,27 +708,32 @@ function client() {
 function clientHome() {
     if (S.cView === 'moto') return motoForm();
     if (S.cView === 'car') return carForm();
-    return `<h2>عاوز إيه النهارده؟</h2><p class="sub">اختار الخدمة، وطلبك هيوصل لكل السواقين المتاحين</p>
+    return `${hero('client')}<div class="sec">عاوز إيه النهارده؟</div>
     <div class="big"><button class="pick" data-go="moto">${ICON.moto}<b>موتوسيكل</b><span>هاتلي حاجة أو وصّل حاجة</span></button>
     <button class="pick" data-go="car">${ICON.car}<b>عربية</b><span>زفة فرح أو مشوار خاص</span></button></div>
-    ${S.history.length ? `<h3 style="margin-top:22px">طلباتك اللي فاتت</h3>${S.history.map(t => `<div class="req"><div class="r1"><b>${esc(t.what || t.occasion || '')}</b><span class="price" style="font-size:18px">${money(cTot(t.price, t))}</span></div><small style="color:var(--mute)">${esc(t.from_text)} ← ${esc(t.to_text)} · ${esc(t.driver?.name || '')} · ${new Date(t.done_at).toLocaleDateString('ar-EG')}</small></div>`).join('')}` : ''}`;
+    ${S.history.length ? `<div class="sec">طلباتك اللي فاتت</div><div class="card" style="padding-block:6px">${S.history.map(t => `<div class="rl"><time>${new Date(t.done_at).toLocaleDateString('ar-EG-u-nu-latn', {day: 'numeric', month: 'short'})}</time><div class="w"><b>${esc(t.what || t.occasion || '')}</b><small>${esc(t.from_text)} ← ${esc(t.to_text)} · ${esc(t.driver?.name || '')}</small></div><div class="a">${money(cTot(t.price, t))}</div></div>`).join('')}</div>` : ''}`;
 }
+// أجزاء ثابتة بتقسّم أي شاشة: سيكشن بعنوان وأيقونة، وخطوة مرقّمة في الفورم
+const blk = (ic, t, body) => body ? `<section class="blk"><h4 class="blk-h"><span aria-hidden="true">${ic}</span>${t}</h4>${body}</section>` : '';
+const stp = (n, t, body, opt) => `<section class="stp"><div class="stp-h"><i>${n}</i><b>${t}</b>${opt ? '<small>اختياري</small>' : ''}</div>${body}</section>`;
+const paySeg = k => `<label>هتدفع إزاي؟</label><div class="seg"><button data-cp="${k}" data-v="cash" aria-pressed="${S.f[k] !== 'vf'}">💵 كاش للسواق</button><button data-cp="${k}" data-v="vf" aria-pressed="${S.f[k] === 'vf'}">📱 فودافون كاش للسواق</button></div>`;
 function clientTrip(r) {
   if (r.status === 'open') return `<div class="card center"><h2>بندوّر على ${r.kind === 'car' ? 'عربية' : 'سواق'}…</h2>
-    <p class="sub">طلبك وصل لكل ${r.kind === 'car' ? 'أصحاب العربيات' : 'الموتوسيكلات'} المتاحين، وهيبعتولك أسعارهم</p><div class="dots"><i></i><i></i><i></i></div>${route(r)}
-    ${r.client_price ? `<p class="tag">سعرك ${money(r.client_price)} · المفروض تدفع ${money(cTot(r.client_price, r))}</p>` : ''}</div>
-    <h3>العروض اللي وصلت (${S.offers.length})</h3>
-    ${S.offers.length ? S.offers.map(o => `<div class="offer"><div class="av">${ini(o.driver?.name)}</div><div class="who"><b>${esc(o.driver?.name)}</b><small>${esc(o.driver?.vehicle_desc)} · ${stars(o.driver?.rating, o.driver?.rating_count)}</small>${r.client_price && +o.price === +r.client_price ? '<small class="ok-t">وافق على سعرك ✅</small>' : ''}</div><div class="price">${money(cTot(o.price, r))}<small>هتدفع${fees(r).c ? ` (${money(o.price)} + ${pctTxt(fees(r).c)})` : ''}</small></div><button class="btn sm" data-act="accept" data-id="${esc(o.id)}">موافق</button></div>`).join('') : '<p class="empty">لسه مفيش عروض. هيجيلك إشعار أول ما عرض يوصل</p>'}
-    ${fees(r).c ? `<p class="hint">الأسعار دي شاملة نسبة وديها ${pctTxt(fees(r).c)}</p>` : ''}
+    <p class="sub" style="margin:0">طلبك وصل لكل ${r.kind === 'car' ? 'أصحاب العربيات' : 'الموتوسيكلات'} المتاحين، وهيبعتولك أسعارهم. هيجيلك إشعار مع كل سعر</p><div class="dots"><i></i><i></i><i></i></div></div>
+    <div class="sec">العروض اللي وصلت <b>${S.offers.length}</b></div>
+    ${S.offers.length ? `<p class="hint" style="text-align:start;margin:0 2px 4px">اختار السواق اللي يعجبك ودوس «موافق»</p>` + S.offers.map(o => `<div class="offer"><div class="av">${ini(o.driver?.name)}</div><div class="who"><b>${esc(o.driver?.name)}</b><small>${esc(o.driver?.vehicle_desc)} · ${stars(o.driver?.rating, o.driver?.rating_count)}</small>${r.client_price && +o.price === +r.client_price ? '<small class="ok-t">وافق على سعرك ✅</small>' : ''}</div><div class="price">${money(cTot(o.price, r))}<small>هتدفع${fees(r).c ? ` (${money(o.price)} + ${pctTxt(fees(r).c)})` : ''}</small></div><button class="btn sm" data-act="accept" data-id="${esc(o.id)}">موافق</button></div>`).join('') : '<div class="card"><p class="empty" style="padding:10px">لسه مفيش عروض. استنى شوية، أول ما سواق يبعت سعره هيجيلك إشعار</p></div>'}
+    ${fees(r).c && S.offers.length ? `<p class="hint">الأسعار دي شاملة نسبة وديها ${pctTxt(fees(r).c)}</p>` : ''}
+    <div class="sec">تفاصيل طلبك</div><div class="card">${route(r)}${r.client_price ? `<p class="tag">سعرك ${money(r.client_price)} · المفروض تدفع ${money(cTot(r.client_price, r))}</p>` : ''}</div>
     <button class="btn bad" data-act="cancel">إلغاء الطلب</button>`;
   const d = r.driver || {}, labels = stageLabels(r);
-  const dep = r.status === 'accepted' && r.need_deposit && !r.deposit_ok ? depBox(r, d) : '';  return dep + nudgeBox(r) + receiveBox(r) + `<div class="card"><div class="offer" style="margin:0;border:0;padding:0"><div class="av">${ini(d.name)}</div><div class="who"><b>${esc(d.name)}</b><small>${esc(d.vehicle_desc)} · ${stars(d.rating, d.rating_count)}</small></div><div class="price">${money(cTot(r.price, r))}<small>هتدفع</small></div></div>
+  const act = (r.status === 'accepted' && r.need_deposit && !r.deposit_ok ? depBox(r, d) : '') + nudgeBox(r) + receiveBox(r);
+  return (act.trim() ? `<div class="sec">👈 مطلوب منك دلوقتي</div>${act}` : '') + `<div class="sec">${r.status === 'accepted' ? 'طلبك فين؟' : 'المشوار خلص'}</div>
+    <div class="card"><div class="offer" style="margin:0;border:0;padding:0"><div class="av">${ini(d.name)}</div><div class="who"><b>${esc(d.name)}</b><small>${esc(d.vehicle_desc)} · ${stars(d.rating, d.rating_count)}</small></div><div class="price">${money(cTot(r.price, r))}<small>هتدفع</small></div></div>
     ${r.status === 'accepted' ? `<ul class="steps">${labels.map((l, i) => `<li class="${i < r.stage ? 'done' : i === r.stage ? 'now' : ''}"><i>${i < r.stage ? '✓' : i + 1}</i>${l}</li>`).join('')}</ul>${liveMap(r)}` : '<p class="tag ok">المشوار خلص</p>'}
-    ${route(r)}
-    ${r.status === 'accepted' ? (r.client_lat ? '<p class="tag ok">مكانك اتبعت للسواق</p>' : '<button class="btn alt" data-act="loc">ابعت مكاني للسواق</button>') : ''}
-    </div>
-    <div class="card"><h3>التحديثات</h3>${r.status === 'accepted' ? msgBox(r) : ''}<ol class="tl">${updList(r)}</ol></div>
-    ${payBox(r)}`;
+    ${r.status === 'accepted' ? (r.client_lat ? '<p class="tag ok">📍 مكانك اتبعت للسواق</p>' : '<button class="btn alt" data-act="loc">📍 ابعت مكاني للسواق</button><p class="hint">علشان السواق يوصلك أسرع</p>') : ''}</div>
+    <div class="sec">💬 الرسايل مع السواق</div><div class="card">${r.status === 'accepted' ? msgBox(r) : ''}<ol class="tl">${updList(r)}</ol></div>
+    <div class="sec">تفاصيل طلبك</div><div class="card">${route(r)}</div>
+    <div class="sec">💵 الدفع</div>${payBox(r)}`;
 }
 // طلب الموتوسيكل: «هاتلي حاجة» بالأماكن، و«وصّل حاجة» بالحاجات، كل واحدة في خانة ولحد 5
 const ROWS = {nst: ['sp', 'sa', 'si', 'sc'], nit: ['it']};
@@ -686,36 +779,36 @@ function motoForm() {
   let body;
   if (m === 'bring') {
     const n = rowsN('nst'), miss = S.f.miss || 'call';
-    body = Array.from({length: n}, (_, i) => `<div class="stop"><div class="stop-h"><b>📍 مكان ${i + 1}</b>${n > 1 ? xBtn('nst', i, 'امسح المكان ده') : ''}</div>
+    body = stp(2, 'هتجيب منين وإيه؟', `<p class="hint" style="text-align:start;margin:0">كل مكان في خانة لوحده. لو هتجيب من أكتر من مكان دوس «ضيف مكان تاني»</p>` + Array.from({length: n}, (_, i) => `<div class="stop"><div class="stop-h"><b>📍 مكان ${i + 1}</b>${n > 1 ? xBtn('nst', i, 'امسح المكان ده') : ''}</div>
     <label for="sp${i}">اسم المكان</label><input id="sp${i}" maxlength="80" value="${fv('sp' + i)}" placeholder="مثلاً: فرارجي الحاج سيد">
     <label for="sa${i}">عنوانه</label><input id="sa${i}" maxlength="120" value="${fv('sa' + i)}" placeholder="مثلاً: جنب الجامع الكبير">
-    <label for="si${i}">الطلبات من المكان ده</label><textarea id="si${i}" maxlength="300" placeholder="مثلاً: 2 كيلو فراخ، وكيلو كبدة">${fv('si' + i)}</textarea>
-    <label for="sc${i}">تمن الطلبات دي تقريباً (بالجنيه)</label><input id="sc${i}" type="number" inputmode="numeric" min="1" data-sum="1" value="${fv('sc' + i)}" placeholder="مثلاً 120"></div>`).join('')
+    <label for="si${i}">هتجيب إيه من هنا؟</label><textarea id="si${i}" maxlength="300" placeholder="مثلاً: 2 كيلو فراخ، وكيلو كبدة">${fv('si' + i)}</textarea>
+    <label for="sc${i}">تمنهم تقريباً (بالجنيه)</label><input id="sc${i}" type="number" inputmode="numeric" min="1" data-sum="1" value="${fv('sc' + i)}" placeholder="مثلاً 120"></div>`).join('')
     + (n < 5 ? `<button class="add" data-radd="nst">➕ ضيف مكان تاني</button>` : '<p class="hint">5 أماكن بالكتير في الطلب الواحد</p>')
-    + `<div class="tot">💰 إجمالي تمن الحاجات: <b id="stot">${money(stopsSum())}</b></div>
-    <p class="hint" style="text-align:start">ده تمن الحاجات نفسها، والسواق هيدفعه وانت ترجّعهوله. <b>لو الإجمالي أكتر من ${money(S.settings.new_client_limit ?? 150)}، هتحوّله للسواق مقدم على فودافون كاش بعد ما تتفقوا على التوصيل.</b></p>
-    <label>لو حاجة مش موجودة؟</label><div class="seg wrap">${Object.entries(MISS).map(([k, l]) => `<button data-miss="${k}" aria-pressed="${miss === k}">${l}</button>`).join('')}</div>
-    <label for="to">🏠 عنوان التوصيل</label><input id="to" maxlength="200" value="${fv('to')}" placeholder="العنوان بالتفصيل، ومعلم قريب منك">`;
+    + `<div class="tot">💰 تمن الحاجات كلها: <b id="stot">${money(stopsSum())}</b></div>
+    <p class="hint" style="text-align:start">السواق هيدفع تمن الحاجات وانت ترجّعهوله. لو أكتر من ${money(S.settings.new_client_limit ?? 150)} هتحوّله للسواق مقدم على فودافون كاش.</p>`)
+    + stp(3, 'لو حاجة مش موجودة؟', `<div class="seg wrap">${Object.entries(MISS).map(([k, l]) => `<button data-miss="${k}" aria-pressed="${miss === k}">${l}</button>`).join('')}</div>`)
+    + stp(4, 'هنوصّلها فين؟', `<input id="to" maxlength="200" value="${fv('to')}" placeholder="العنوان بالتفصيل، ومعلم قريب منك" aria-label="عنوان التوصيل">`);
   } else {
     const n = rowsN('nit'), when = S.f.when || 'now', now = new Date();
-    body = Array.from({length: n}, (_, i) => `<label for="it${i}">📦 حاجة ${i + 1}</label><div class="itrow"><input id="it${i}" maxlength="100" value="${fv('it' + i)}" placeholder="اكتب حاجة واحدة بس">${n > 1 ? xBtn('nit', i, 'امسح الحاجة دي') : ''}</div>`).join('')
+    body = stp(2, 'إيه اللي هيتوصّل؟', Array.from({length: n}, (_, i) => `<label for="it${i}">📦 حاجة ${i + 1}</label><div class="itrow"><input id="it${i}" maxlength="100" value="${fv('it' + i)}" placeholder="اكتب حاجة واحدة بس">${n > 1 ? xBtn('nit', i, 'امسح الحاجة دي') : ''}</div>`).join('')
     + (n < 5 ? `<button class="add" data-radd="nit">➕ ضيف حاجة تانية</button>` : '<p class="hint">5 حاجات بالكتير في الطلب الواحد</p>')
     + `<label>حجمها</label><div class="seg wrap">${Object.entries(SIZE).map(([k, [a, b]]) => `<button data-size="${k}" aria-pressed="${S.f.size === k}">${a}<small> (${b})</small></button>`).join('')}</div>
-    <button class="frag" data-frag="1" aria-pressed="${!!S.f.frag}">⚠️ قابلة للكسر${S.f.frag ? ' ✔️' : ''}</button>
-    <label for="from">📍 هيستلمها منين؟</label><input id="from" maxlength="200" value="${fv('from')}" placeholder="العنوان بالتفصيل">
+    <button class="frag" data-frag="1" aria-pressed="${!!S.f.frag}">⚠️ قابلة للكسر${S.f.frag ? ' ✔️' : ''}</button>`)
+    + stp(3, 'منين ولفين؟', `<label for="from">📍 هيستلمها منين؟</label><input id="from" maxlength="200" value="${fv('from')}" placeholder="العنوان بالتفصيل">
     <label for="to">🏠 يوديها فين؟</label><input id="to" maxlength="200" value="${fv('to')}" placeholder="العنوان بالتفصيل">
-    <label for="rcv">اسم اللي هيستلم (لو مش انت، اختياري)</label><input id="rcv" maxlength="60" value="${fv('rcv')}" placeholder="مثلاً: أم محمد">
-    <label>⏰ السواق يجيلك إمتى؟</label><div class="seg"><button data-when="now" aria-pressed="${when === 'now'}">دلوقتي</button><button data-when="later" aria-pressed="${when === 'later'}">اختار ميعاد</button></div>
-    ${when === 'later' ? `<input id="pat" type="datetime-local" min="${localDT(now)}" max="${localDT(new Date(+now + 7 * 864e5))}" value="${fv('pat')}" aria-label="ميعاد الاستلام">` : ''}`;
+    <label for="rcv">اسم اللي هيستلم (لو مش انت)</label><input id="rcv" maxlength="60" value="${fv('rcv')}" placeholder="مثلاً: أم محمد">`)
+    + stp(4, 'السواق يجيلك إمتى؟', `<div class="seg"><button data-when="now" aria-pressed="${when === 'now'}">دلوقتي</button><button data-when="later" aria-pressed="${when === 'later'}">اختار ميعاد</button></div>
+    ${when === 'later' ? `<input id="pat" type="datetime-local" min="${localDT(now)}" max="${localDT(new Date(+now + 7 * 864e5))}" value="${fv('pat')}" aria-label="ميعاد الاستلام" style="margin-top:10px">` : ''}`);
   }
-  return `<button class="back" data-go="home">→ رجوع</button><div class="card"><h2>طلب موتوسيكل</h2><p class="sub">قول عاوز إيه، والسواقين هيبعتولك أسعارهم</p>
-  <div class="seg"><button data-mode="bring" aria-pressed="${m === 'bring'}">🛍️ هاتلي حاجة</button><button data-mode="send" aria-pressed="${m === 'send'}">📦 وصّل حاجة</button></div>
+  return `<button class="back" data-go="home">→ رجوع</button><div class="card"><h2>طلب موتوسيكل</h2><p class="sub">املا الخطوات دي بالترتيب، والسواقين هيبعتولك أسعارهم</p>
+  ${stp(1, 'عاوز إيه؟', `<div class="seg"><button data-mode="bring" aria-pressed="${m === 'bring'}">🛍️ هاتلي حاجة</button><button data-mode="send" aria-pressed="${m === 'send'}">📦 وصّل حاجة</button></div>`)}
   ${body}
-  ${priceField('mprice', 'moto', m === 'bring' ? 'هتدفع كام للتوصيل؟ (من غير تمن الحاجات)' : 'هتدفع كام للتوصيل؟')}
-  <label for="cpay">هتدفع إزاي؟</label><select id="cpay"><option value="cash">كاش للسواق</option><option value="vf" ${S.f.cpay === 'vf' ? 'selected' : ''}>فودافون كاش للسواق</option></select>
-  <label for="mnote">تفاصيل تانية (اختياري)</label><textarea id="mnote" maxlength="500" placeholder="أي حاجة السواق محتاج يعرفها">${fv('mnote')}</textarea>
+  ${stp(5, 'السعر والدفع', priceField('mprice', 'moto', m === 'bring' ? 'هتدفع كام للتوصيل؟ (من غير تمن الحاجات)' : 'هتدفع كام للتوصيل؟') + paySeg('cpay'))}
+  ${stp(6, 'عاوز تقول حاجة للسواق؟', `<textarea id="mnote" maxlength="500" placeholder="أي حاجة السواق محتاج يعرفها" aria-label="تفاصيل تانية">${fv('mnote')}</textarea>`, true)}
   <button class="btn" data-act="send-moto">ابعت الطلب</button></div>`;
-}// خانة السعر اللي العميل مقدّره، وجنبها المفروض يدفع كام بعد نسبة وديها
+}
+// خانة السعر اللي العميل مقدّره، وجنبها المفروض يدفع كام بعد نسبة وديها
 function priceField(id, kind, label) {
   const f = setPcts(kind), v = +S.f[id] || 0;
   return `<label for="${id}">${label}</label><div class="pf"><input id="${id}" type="number" inputmode="decimal" min="${minP()}" step="0.5" value="${fv(id)}" placeholder="مثلاً 15" data-kind="${kind}"><div class="pay-out" id="${id}-out">${payOut(v, f)}</div></div>
@@ -723,14 +816,14 @@ function priceField(id, kind, label) {
 }
 const payOut = (v, f) => v > 0 ? `المفروض تدفع<b>${money(cTot(v, {c_pct: f.c, d_pct: f.d}))}</b>` : `المفروض تدفع<b>—</b>`;
 function carForm() {
-  return `<button class="back" data-go="home">→ رجوع</button><div class="card"><h2>حجز عربية</h2><p class="sub">اكتب تفاصيل الحجز، وأصحاب العربيات هيبعتولك أسعارهم</p>
-  <label for="occ">نوع الحجز</label><select id="occ">${['زفة فرح', 'مشوار خاص', 'سفر لمحافظة تانية', 'توصيل مناسبة'].map(o => `<option ${S.f.occ === o ? 'selected' : ''}>${o}</option>`).join('')}</select>
-  <div class="row"><div><label for="cdate">اليوم</label><input id="cdate" type="date" value="${fv('cdate', dstr(new Date()))}"></div><div><label for="ctime">الساعة</label><input id="ctime" type="time" value="${fv('ctime', '19:00')}"></div></div>
-  <div class="row"><div><label for="cfrom">من</label><input id="cfrom" value="${fv('cfrom')}" placeholder="مكان التحرك"></div><div><label for="cto">إلى</label><input id="cto" value="${fv('cto')}" placeholder="الوجهة"></div></div>
-  <label for="ccount">عدد العربيات</label><input id="ccount" type="number" min="1" max="50" value="${fv('ccount', '1')}">
-  <label for="cnote">ملاحظات</label><textarea id="cnote" placeholder="مثلاً: عاوزين عربية بيضا ومزينة">${fv('cnote')}</textarea>
-  ${priceField('cprice', 'car', 'هتدفع كام للمشوار؟ (لكل عربية)')}
-  <label for="cpay2">هتدفع إزاي؟</label><select id="cpay2"><option value="cash">كاش للسواق</option><option value="vf" ${S.f.cpay2 === 'vf' ? 'selected' : ''}>فودافون كاش للسواق</option></select>
+  return `<button class="back" data-go="home">→ رجوع</button><div class="card"><h2>حجز عربية</h2><p class="sub">املا الخطوات دي بالترتيب، وأصحاب العربيات هيبعتولك أسعارهم</p>
+  ${stp(1, 'نوع الحجز وميعاده', `<label for="occ">نوع الحجز</label><select id="occ">${['زفة فرح', 'مشوار خاص', 'سفر لمحافظة تانية', 'توصيل مناسبة'].map(o => `<option ${S.f.occ === o ? 'selected' : ''}>${o}</option>`).join('')}</select>
+  <div class="row"><div><label for="cdate">اليوم</label><input id="cdate" type="date" value="${fv('cdate', dstr(new Date()))}"></div><div><label for="ctime">الساعة</label><input id="ctime" type="time" value="${fv('ctime', '19:00')}"></div></div>`)}
+  ${stp(2, 'منين ولفين؟', `<label for="cfrom">📍 هتتحركوا منين؟</label><input id="cfrom" value="${fv('cfrom')}" placeholder="مكان التحرك">
+  <label for="cto">🏁 رايحين فين؟</label><input id="cto" value="${fv('cto')}" placeholder="الوجهة">`)}
+  ${stp(3, 'عدد العربيات وطلباتك', `<label for="ccount">عدد العربيات</label><input id="ccount" type="number" min="1" max="50" value="${fv('ccount', '1')}">
+  <label for="cnote">ملاحظات (اختياري)</label><textarea id="cnote" placeholder="مثلاً: عاوزين عربية بيضا ومزينة">${fv('cnote')}</textarea>`)}
+  ${stp(4, 'السعر والدفع', priceField('cprice', 'car', 'هتدفع كام للمشوار؟ (لكل عربية)') + paySeg('cpay2'))}
   <button class="btn" data-act="send-car">ابعت الطلب</button></div>`;
 }
 function payBox(r) {
@@ -785,9 +878,9 @@ function noShowBox() {
     <button class="btn bad" data-act="no-show">اقفل المشوار وبلّغ</button></details>`;
 }
 // ---------- تحويلات الحساب (بتأكيد من اللي استلم) ----------
-const dayName = d => new Date(d + 'T12:00:00').toLocaleDateString('ar-EG', {weekday: 'long', day: 'numeric', month: 'long'});
+const dayName = d => new Date(d + 'T12:00:00').toLocaleDateString('ar-EG-u-nu-latn', {weekday: 'long', day: 'numeric', month: 'long'});
 const isLate = () => !!(S.acct && S.acct.late);
-const dueTxt = t => t ? new Date(t).toLocaleDateString('ar-EG', {weekday: 'long', day: 'numeric', month: 'long'}) : '';
+const dueTxt = t => t ? new Date(t).toLocaleDateString('ar-EG-u-nu-latn', {weekday: 'long', day: 'numeric', month: 'long'}) : '';
 const minP = () => +S.settings.min_price || 5;
 function lateBanner() {
   return isLate() ? `<div class="card bad-card"><b>⛔ مش هتقدر تقدّم على طلبات جديدة</b><p class="sub" style="margin:4px 0 0">عليك <b>${money(S.acct.owed)}</b> لوديها وميعاد تحويلهم عدّى. حوّلهم على ${esc(S.settings.vf_number)} واكتب رقم العملية في «حسابك مع وديها»، وهترجع تشتغل على طول</p></div>` : '';
@@ -803,7 +896,11 @@ function acctRow(x, adm, name) {
   let body;
   if (x.pend_id && x.pend_dir === 'to_admin') body = adm ? `<p class="pay-msg">السواق بيقول حوّل <b>${money(x.pend_amount)}</b> · رقم العملية <b dir="ltr">${esc(x.pend_ref)}</b><br><small>اتأكد من رسالة فودافون كاش قبل ما توافق</small></p>${answer}` : `<p class="tag">⏳ حوّلت ${money(x.pend_amount)} (رقم العملية ${esc(x.pend_ref)})، مستني وديها تأكد</p>`;
   else if (x.pend_id) body = adm ? `<p class="tag">⏳ حوّلته ${money(x.pend_amount)} (رقم العملية ${esc(x.pend_ref)})، مستني السواق يأكد</p>` : `<p class="pay-msg">وديها حوّلتلك <b>${money(x.pend_amount)}</b> · رقم العملية <b dir="ltr">${esc(x.pend_ref)}</b><br><small>اتأكد إنها وصلتك على فودافون كاش</small></p>${answer}`;
-  else if (o >= 1) body = `<p class="pay-msg">${adm ? `عليه <b>${money(o)}</b> لوديها` : `عليك <b>${money(o)}</b> لوديها`}<br><small>${x.late ? '⛔ ميعاد التحويل عدّى' : `آخر ميعاد ${dueTxt(x.due_at)}، أو بعد يوم من ما يوصلوا ${money(ms)}`}</small></p>${rej}${adm ? '' : `<div class="vf">رقم فودافون كاش بتاع وديها:<div class="num" dir="ltr">${esc(S.settings.vf_number)}</div></div>${ussd(S.settings.vf_number, o)}${form('بعد ما تحوّل اكتب رقم العملية', 'حوّلت ✅')}`}`;
+  else if (o >= 1) {
+    const pay = `<div class="vf">رقم فودافون كاش بتاع وديها:<div class="num" dir="ltr">${esc(S.settings.vf_number)}</div></div>${ussd(S.settings.vf_number, o)}${form('بعد ما تحوّل اكتب رقم العملية', 'حوّلت ✅')}`;
+    const soon = x.late || o >= ms || x.rej_dir;
+    body = `<p class="pay-msg">${adm ? `عليه <b>${money(o)}</b> لوديها` : `عليك <b>${money(o)}</b> لوديها`}<br><small>${x.late ? '⛔ ميعاد التحويل عدّى' : `آخر ميعاد ${dueTxt(x.due_at)}، أو بعد يوم من ما يوصلوا ${money(ms)}`}</small></p>${rej}${adm ? '' : soon ? pay : `<details class="ns"><summary style="color:var(--brand)">عاوز تحوّلهم دلوقتي؟</summary>${pay}</details>`}`;
+  }
   else if (o <= -1) body = `<p class="pay-msg">${adm ? `ليه <b>${money(-o)}</b> عندك (من طلبات قديمة اتدفعت لوديها)` : `ليك <b>${money(-o)}</b> عند وديها، هتتحوّلك على رقمك`}</p>${rej}${adm ? form('حوّله واكتب رقم العملية', 'حوّلت ✅') : ''}`;
   else body = `<p class="tag ok">✅ ${adm ? 'حسابه' : 'حسابك'} متقفل${o > 0.009 ? ` (فاضل ${money(o)} بس، هيتجمع مع اللي جاي)` : ''}</p>`;
   return `<div class="req">${adm ? `<div class="r1"><b>${esc(name)}</b>${x.late ? '<span class="tag bad">متأخر</span>' : ''}</div><small style="color:var(--mute)">${x.n} مشوار · نسبة وديها كلها ${money(x.fees)}</small>` : ''}${body}</div>`;
@@ -828,7 +925,9 @@ function tripMoney(q) {
   const T = cTot(q.price, q);
   if (q.pay === 'vf' && !q.vf_direct) return `<p class="sub">العميل هيحوّل ${money(T)} فودافون كاش لوديها، ووديها هتحوّلك حقك</p>`;
   if (q.dep_amount != null && q.deposit_ok) return depInvoice(q);
-  return `<p class="sub">هتستلم من العميل <b>${money(T)}</b> ${q.pay === 'vf' ? 'فودافون كاش على رقمك' : 'كاش'}${fees(q).c ? ` (السعر + ${pctTxt(fees(q).c)} نسبة وديها)` : ''}، ونسبة وديها بتتجمع في حسابك معاها</p>`;
+  const f = fees(q);
+  return `<div class="money-l"><span>هتستلم من العميل<br><b>${money(T)}</b> <small style="color:var(--mute)">${q.pay === 'vf' ? 'فودافون كاش على رقمك' : 'كاش'}</small></span><span style="text-align:end">صافيك<br><b>${money(dNet(q.price, q))}</b></span></div>
+  ${f.c || f.d ? `<p class="hint" style="text-align:start;margin-top:-4px">السعر ${money(q.price)}${f.c ? ` + ${pctTxt(f.c)} من العميل` : ''}${f.d ? ` و${pctTxt(f.d)} منك` : ''} نسبة وديها، وبتتجمع في حسابك معاها</p>` : ''}`;
 }
 function depInvoice(q) {
   const it = Math.ceil(+q.item_cost || 0), dl = depDel(q), tot = it + dl, vf = +q.dep_amount, cash = Math.max(0, r2(tot - vf));
@@ -837,6 +936,14 @@ function depInvoice(q) {
     <tr><th>استلمت فودافون كاش</th><td><b>${money(vf)}</b><br><small>${q.dep_half ? `نص الحاجات ${money(r2(vf - dl))} + التوصيل ${money(dl)}` : 'الحساب كله'}</small></td></tr>
     <tr><th>هتستلم كاش عند التسليم</th><td><b>${money(cash)}</b>${cash > 0 ? '<br><small>نص الحاجات التاني</small>' : ''}</td></tr></table>
     <p class="hint" style="text-align:start">لو الحاجات طلعت بسعر مختلف، الفرق بيتظبط مع العميل كاش. نسبة وديها ${money(r2(cTot(q.price, q) - dNet(q.price, q)))} بتتجمع في حسابك معاها</p></div>`;
+}
+// «خطوتك دلوقتي» للسواق: جملة واحدة تقوله يعمل إيه
+function nowTxt(q) {
+  if (q.need_deposit && !q.deposit_ok) return ['استنى العميل يحوّلك تمن الحاجات', 'أول ما الفلوس توصلك على فودافون كاش، أكّد هنا وبعدين روح اشتري'];
+  if (q.stage < 2) return q.kind === 'car' ? ['روح للعميل', `اتحرك على ${esc(q.from_text)}، ولما تتحركوا دوس الزرار ده`]
+    : q.mode === 'send' ? ['روح استلم الحاجة', `من ${esc(q.from_text)}، ولما تستلمها دوس الزرار ده`]
+    : ['روح اشتري الطلب', `من ${esc((q.stops && q.stops[0] && q.stops[0].place) || q.from_text)}${q.stops && q.stops.length > 1 ? ` و${q.stops.length - 1} مكان تاني` : ''}، ولما تخلص دوس الزرار ده`];
+  return q.kind === 'car' ? ['وصّل العميل', `لـ ${esc(q.to_text)}، ولما توصلوا أكّد هنا`] : ['وصّل الطلب للعميل', `على ${esc(q.to_text)}، وبعد ما تسلّمه أكّد هنا`];
 }
 // السواق: سعر العميل + يوافق عليه أو يقدّم سعر تاني، وجنبه هياخد كام بعد نسبة وديها
 const netOut = (v, r) => v > 0 ? `هتاخد<b>${money(dNet(v, r))}</b>` : `هتاخد<b>—</b>`;
@@ -853,32 +960,28 @@ function bidBox(r) {
 function driver() {
   const me = S.me, q = S.cur;
   const lab = q && (q.kind === 'car' ? ['وصلت للعميل واتحركنا', 'الحجز خلص'] : q.mode === 'send' ? ['استلمت الحاجة', 'سلّمت الحاجة'] : ['اشتريت الطلب', 'وصّلت الطلب']);
-  return `<div class="card"><div class="row"><div class="av" style="flex:0 0 auto">${ini(me.name)}</div><div style="flex:3"><b>${esc(me.name)}</b><br><small style="color:var(--mute)">${me.vehicle_type === 'car' ? 'عربية' : 'موتوسيكل'} · ${esc(me.vehicle_desc)} · تقييمك ${stars(me.rating, me.rating_count)}</small></div></div>
-  <div class="switch" style="margin-top:14px"><div><b>${me.online ? 'متاح للطلبات' : 'مش متاح دلوقتي'}</b><br><small style="color:var(--mute)">${me.online ? (S.push === 'on' ? 'هيجيلك إشعار بكل طلب جديد حتى لو التطبيق مقفول' : 'هيجيلك إشعار بكل طلب جديد طول ما التطبيق مفتوح') : 'افتح علشان تشوف الطلبات'}</small></div><button class="tog" data-act="online" aria-pressed="${!!me.online}" aria-label="متاح"></button></div></div>
+  const nt = q && nowTxt(q), td = calc(S.today || []), ow = S.acct ? +S.acct.owed || 0 : 0;
+  return `${q ? '' : hero(me.vehicle_type === 'car' ? 'car' : 'moto')}<div class="card"><div class="dash ${me.online ? 'on' : ''}"><div class="st"><b>${me.online ? 'متاح للطلبات' : 'مش متاح'}</b><small>${me.online ? (S.push === 'on' ? 'هيجيلك إشعار بكل طلب جديد' : 'الطلبات بتوصلك وانت فاتح التطبيق') : 'افتح علشان تشوف الطلبات'} · ${stars(me.rating, me.rating_count)}</small></div><button class="tog" data-act="online" aria-pressed="${!!me.online}" aria-label="متاح"></button></div>
+  <div class="mini"><div><small>مشاوير اليوم</small><b>${td.n}</b></div><div><small>كسبك اليوم</small><b>${money(td.earn)}</b></div><div class="${ow >= 1 ? 'due' : ''}"><small>${ow <= -1 ? 'ليك عند وديها' : 'عليك لوديها'}</small><b>${money(Math.abs(ow))}</b></div></div></div>
   ${lateBanner()}
   ${refundCards()}
   ${S.toRate && !q ? rateCard(S.toRate, 'العميل ' + (S.toRate.client?.name || '')) : ''}
-  ${q ? `<div class="card" style="border-color:var(--main)"><h3>المشوار الحالي</h3>
-    <p><b>${esc(q.client?.name)}</b></p>
-    <p>${trust(q)}</p>
+  ${q ? `<div class="sec">المشوار الحالي</div><div class="card trip"><div class="trip-h"><div class="av">${ini(q.client?.name)}</div><div class="who"><b>${esc(q.client?.name)}</b><br><small>${trust(q)}</small></div><span class="tag">${q.kind === 'car' ? esc(q.occasion || 'عربية') : q.mode === 'bring' ? 'هاتلي حاجة' : 'وصّل حاجة'}</span></div>
     ${nudgeWarn(q)}
-    ${q.need_deposit && !q.deposit_ok ? confirmBox(q) : ''}
-    ${route(q)}
-    <p>السعر <b>${money(q.price)}</b> · هتاخد <b>${money(dNet(q.price, q))}</b>${fees(q).d ? ` بعد نسبة وديها ${pctTxt(fees(q).d)}` : ''}</p>
-    ${tripMoney(q)}
-    ${q.client_lat ? `<a class="btn alt" href="https://www.google.com/maps?q=${q.client_lat},${q.client_lng}" target="_blank" rel="noopener">افتح مكان العميل على الخريطة</a>` : '<p class="tag warn">العميل لسه مبعتش مكانه</p>'}
-    ${liveMap(q)}
-    <h3 style="margin-top:16px">ابعت تحديث للعميل</h3>${msgBox(q, quick(q))}
-    <ol class="tl">${updList(q)}</ol>
-    ${q.stage < 2 && !(q.need_deposit && !q.deposit_ok) ? `<button class="btn" data-act="stage">${lab[0]}</button>` : ''}
-    ${q.stage >= 2 ? deliverBox(q) : ''}
-    ${noAnswerBox(q)}</div>` : ''}
-  <h3>طلبات جديدة ${me.online ? `(${S.open.length})` : ''}</h3>
+    <div class="now"><small>👈 خطوتك دلوقتي</small><b>${nt[0]}</b><span>${nt[1]}</span>
+      ${q.need_deposit && !q.deposit_ok ? confirmBox(q) : q.stage < 2 ? `<button class="btn" data-act="stage">✅ ${lab[0]}</button>` : deliverBox(q)}
+      ${noAnswerBox(q)}</div>
+    ${blk('📦', 'الطلب', route(q))}
+    ${blk('💵', 'الفلوس', tripMoney(q))}
+    ${blk('📍', 'مكان العميل', (q.client_lat ? `<a class="btn alt" href="https://www.google.com/maps?q=${q.client_lat},${q.client_lng}" target="_blank" rel="noopener">🗺️ افتح مكان العميل على الخريطة</a>` : '<p class="tag warn">العميل لسه مبعتش مكانه</p>') + liveMap(q))}
+    ${blk('💬', 'طمّن العميل', `<p class="hint" style="text-align:start;margin:0 0 4px">دوس على أي زرار والرسالة هتوصل للعميل على طول</p>${msgBox(q, quick(q))}${S.updates.length ? `<details class="more"><summary>الرسايل اللي فاتت (${S.updates.length})</summary><ol class="tl">${updList(q)}</ol></details>` : ''}`)}
+    </div>` : ''}
+  <div class="sec">طلبات جديدة ${me.online ? `<b>${S.open.length}</b>` : ''}</div>
   ${!me.online ? '<p class="empty">افتح "متاح" علشان تشوف الطلبات</p>' : S.open.length ? S.open.map(r => `<div class="req"><div class="r1"><span class="tag">${r.kind === 'car' ? esc(r.occasion) : r.mode === 'bring' ? 'هاتلي حاجة' : 'وصّل حاجة'}</span><small style="color:var(--mute)">${hm(r.created_at)}</small></div><p style="margin:6px 0">${trust(r)}</p>${route(r)}
     ${S.myOffers[r.id] ? `<p class="tag ok">قدّمت بـ ${money(S.myOffers[r.id])} (هتاخد ${money(dNet(S.myOffers[r.id], r))})، مستني رد العميل</p>` : bidBox(r)}</div>`).join('') : '<p class="empty">مفيش طلبات دلوقتي. أول ما عميل يطلب هيجيلك إشعار</p>'}
+  <div class="sec">فلوسك</div>
   ${driverPayCard()}
-  ${dayCard(S.today, me, false)}
-  ${S.settlements.length ? `<div class="card"><h3>حساباتك اللي فاتت</h3>${S.settlements.map(s => `<div class="req"><div class="r1"><b>${esc(s.day)}</b><span>${s.trips} مشوار · ${money(s.total)}</span></div><small>${s.net >= 0 ? 'اتحوّلك ' + money(s.net) : 'حوّلت ' + money(-s.net)} · نسبة الموقع ${money(s.fee)}</small></div>`).join('')}</div>` : ''}`;
+  ${dayCard(S.today, me, false)}`;
 }
 
 // ---------- الحساب ----------
@@ -892,16 +995,21 @@ function calc(trips) {
   const total = cash + vf;
   return {n: trips.length, cash, vf, pend, total, fee, earn: r2(total - fee), net: r2(vf - fee)};
 }
+// إيصال اليوم زي وصل الكاشير: سطر لكل مشوار وتحته الحساب
 function dayCard(trips, d, adm) {
   const c = calc(trips);
-  return `<div class="card"><h3>${adm ? 'حساب ' + esc(d.name) : 'حسابك النهارده'}</h3>
-  <div class="kpis"><div class="kpi"><small>المشاوير</small><b>${c.n}</b></div><div class="kpi"><small>الإجمالي</small><b>${money(c.total)}</b></div><div class="kpi"><small>نسبة الموقع</small><b>${money(c.fee)}</b></div><div class="kpi"><small>صافي ${adm ? 'السواق' : 'كسبك'}</small><b>${money(c.earn)}</b></div></div>
-  ${c.n ? `<div class="scroll"><table class="stack"><thead><tr><th>الوقت</th><th>المشوار</th><th>العميل دفع</th><th>الدفع</th>${adm ? '<th></th>' : ''}</tr></thead><tbody>
-  ${trips.map(t => `<tr><td>${hm(t.done_at)}</td><td>${esc(t.from_text)} ← ${esc(t.to_text)}<br><small style="color:var(--mute)">${esc(t.what || t.occasion || '')}</small></td><td><b>${money(cTot(t.price, t))}</b>${t.dep_amount != null && t.deposit_ok ? `<br><small style="color:var(--mute)">+ حاجات حوالي ${money(Math.ceil(+t.item_cost || 0))}، منها مقدم فودافون ${money(t.dep_amount)}</small>` : ''}${fees(t).c ? `<br><small style="color:var(--mute)">سعر السواق ${money(t.price)}</small>` : ''}</td><td>${t.pay === 'cash' ? '<span class="tag">كاش مع السواق</span>' : t.vf_direct ? '<span class="tag">فودافون كاش للسواق</span>' : t.paid ? '<span class="tag ok">فودافون كاش، اتدفع</span>' : `<span class="tag warn">فودافون كاش، لسه متأكدش</span>${t.vf_ref ? `<br><small>رقم العملية ${esc(t.vf_ref)}</small>` : ''}`}</td>${adm ? `<td>${t.pay === 'vf' && !t.paid ? `<button class="btn sm" data-act="confirm" data-id="${esc(t.id)}">أكّد الدفع</button>` : ''}</td>` : ''}</tr>`).join('')}
-  </tbody></table></div>
+  const payTag = t => t.pay === 'cash' ? 'كاش' : t.vf_direct ? 'فودافون كاش' : t.paid ? 'فودافون لوديها ✅' : 'فودافون لوديها ⏳';
+  const line = t => `<div class="rl"><time>${hm(t.done_at)}</time><div class="w">${esc(t.from_text)} ← ${esc(t.to_text)}<small>${esc(t.what || t.occasion || '')}${fees(t).c ? ` · سعر السواق ${money(t.price)}` : ''}</small></div><div class="a">${money(cTot(t.price, t))}<small>${payTag(t)}</small></div>
+    ${t.dep_amount != null && t.deposit_ok ? `<small class="x2" style="color:var(--mute)">+ حاجات حوالي ${money(Math.ceil(+t.item_cost || 0))}، منها مقدم فودافون ${money(t.dep_amount)}</small>` : ''}
+    ${!t.vf_direct && t.pay === 'vf' && !t.paid ? `<small class="x2" style="color:var(--warn)">لسه متأكدش${t.vf_ref ? ` · رقم العملية ${esc(t.vf_ref)}` : ''}</small>${adm ? `<button class="btn sm x2" data-act="confirm" data-id="${esc(t.id)}">أكّد الدفع</button>` : ''}` : ''}</div>`;
+  return `<div class="card"><h3>${adm ? 'إيصال ' + esc(d.name) : '🧾 إيصال النهارده'}</h3>
+  ${c.n ? `<div class="rcpt"><div class="rcpt-h"><b>وديها</b><small>${new Date(trips[0].done_at).toLocaleDateString('ar-EG-u-nu-latn', {weekday: 'long', day: 'numeric', month: 'long'})} · ${c.n} مشوار</small></div>
+  ${trips.map(line).join('')}
+  <div class="rsum">${(() => { const ok = trips.filter(t => t.pay === 'cash' || t.paid), k = r2(sum(ok.filter(t => t.pay === 'cash'), t => cTot(t.price, t))), v = r2(sum(ok.filter(t => t.pay === 'vf' && t.vf_direct), t => cTot(t.price, t)));
+    return `${k ? `<div><span>${adm ? 'استلم' : 'استلمت'} كاش</span><b>${money(k)}</b></div>` : ''}${v ? `<div><span>فودافون كاش ${adm ? 'على رقمه' : 'على رقمك'}</span><b>${money(v)}</b></div>` : ''}`; })()}${c.vf ? `<div><span>فودافون كاش وصل لوديها</span><b>${money(c.vf)}</b></div>` : ''}<div><span>الإجمالي</span><b>${money(c.total)}</b></div><div><span>نسبة وديها</span><b>− ${money(c.fee)}</b></div><div class="big2"><span>${adm ? 'صافي السواق' : 'صافي كسبك'}</span><b>${money(c.earn)}</b></div></div></div>
   ${c.pend ? `<p class="note">${money(c.pend)} فودافون كاش لسه متأكدوش، ومش داخلين في الحساب لحد ما يتأكدوا</p>` : ''}
-  ${!c.vf ? `<div class="final out">نسبة وديها${adm ? ' من السواق' : ''}<b>${money(c.fee)}</b><small>الفلوس كلها ${adm ? 'كانت مع السواق' : 'كانت معاك'}، والنسبة بتتجمع في ${adm ? 'حسابه' : 'حسابك'} مع وديها وبتتحوّل مرة واحدة</small></div>` : c.net >= 0 ? `<div class="final in">${adm ? 'هتحوّل للسواق' : 'هيتحوّلك'}<b>${money(c.net)}</b><small>فودافون كاش اللي وصل للموقع ${money(c.vf)}، ناقص نسبة الموقع ${money(c.fee)}</small></div>`
-    : `<div class="final out">${adm ? 'السواق هيحوّلك' : 'هتحوّل على ' + esc(S.settings.vf_number)}<b>${money(-c.net)}</b><small>نسبة الموقع ${money(c.fee)}، والكاش ${adm ? 'كان مع السواق' : 'كان معاك'}</small></div>`}` : '<p class="empty">مفيش مشاوير خلصت</p>'}</div>`;
+  ${!c.vf ? `<p class="hint" style="text-align:start">نسبة وديها ${money(c.fee)} اتضافت على ${adm ? 'حسابه' : 'حسابك'} مع وديها</p>` : c.net >= 0 ? `<div class="final in">${adm ? 'هتحوّل للسواق' : 'هيتحوّلك'}<b>${money(c.net)}</b><small>فودافون كاش اللي وصل للموقع ${money(c.vf)}، ناقص نسبة الموقع ${money(c.fee)}</small></div>`
+    : `<div class="final out">${adm ? 'السواق هيحوّلك' : 'هتحوّل على ' + esc(S.settings.vf_number)}<b>${money(-c.net)}</b><small>نسبة الموقع ${money(c.fee)}، والكاش ${adm ? 'كان مع السواق' : 'كان معاك'}</small></div>`}` : '<p class="empty">مفيش مشاوير خلصت النهارده</p>'}</div>`;
 }
 function invText(d, trips, day) {
   const c = calc(trips);
@@ -915,7 +1023,7 @@ function invText(d, trips, day) {
 // ---------- الأدمن ----------
 const who = (p, l) => p ? `${l} <b>${esc(p.name || '')}</b> <a href="tel:${esc(p.phone)}" dir="ltr">${esc(p.phone || '')}</a>` : '';
 const kindTag = r => `<span class="tag">${r.kind === 'car' ? esc(r.occasion || 'عربية') : r.mode === 'bring' ? 'هاتلي حاجة' : 'وصّل حاجة'}</span>`;
-const when = t => t ? new Date(t).toLocaleDateString('ar-EG', {day: 'numeric', month: 'short'}) + ' ' + hm(t) : '';
+const when = t => t ? new Date(t).toLocaleDateString('ar-EG-u-nu-latn', {day: 'numeric', month: 'short'}) + ' ' + hm(t) : '';
 function aRow(r, tag, btn) {
   return `<div class="req"><div class="r1"><span>${kindTag(r)} ${tag}</span>${r.price ? `<b>${money(cTot(r.price, r))} · ${r.pay === 'vf' ? 'فودافون كاش' : 'كاش'}</b>` : ''}</div>
     <p class="who2">${who(r.client, '👤 العميل:')}${r.driver ? '<br>' + who(r.driver, '🛵 السواق:') : ''}</p>${route(r)}${btn ? `<div class="row" style="margin-top:8px">${btn}</div>` : ''}</div>`;
@@ -1532,6 +1640,7 @@ document.addEventListener('click', async e => {
   if (d.go) { S.cView = d.go; render(); scrollTo(0, 0); return; }
   if (d.mode) { S.f.mode = d.mode; render(); return; }
   if (d.miss) { S.f.miss = d.miss; render(); return; }
+  if (d.cp) { S.f[d.cp] = d.v; render(); return; }
   if (d.dhalf) { S.f.dhalf = d.dhalf; render(); return; }
   if (d.size) { S.f.size = d.size; render(); return; }
   if (d.frag) { S.f.frag = !S.f.frag; render(); return; }
