@@ -333,6 +333,19 @@ function statsTick() {
 }
 loadStats(); setInterval(() => { if (!document.hidden) loadStats(); }, 5 * 60000);
 
+// ---------- لوجو وديها: بيرجّع للصفحة الرئيسية من أي مكان (حتى من تسجيل الدخول) ----------
+async function goHome() {
+  if (!S.me) {
+    // برة: يرجع لأول شاشة «انت داخل وديها كـ؟»
+    S.auth = 'email'; S.picked = false; delete S.f.code; try { localStorage.removeItem(PICK); } catch (x) {}
+  } else {
+    S.myPage = false; S.fbPage = false; S.editMe = false; S.pSel = null;
+    if (S.cView !== 'home') S.cView = 'home';
+    if (S.me.role === 'admin' && S.aTab !== 'pending') { S.aTab = 'pending'; try { await loadAdmin(); } catch (e) { console.error(e); } }
+  }
+  render(); scrollTo({top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'});
+}
+$('#goHome')?.addEventListener('click', e => { e.preventDefault(); goHome(); });
 // ---------- الوضع الليلي والنهاري ----------
 // لو محدش اختار، بيمشي على إعداد الموبايل. والاختيار بيتحفظ على الموبايل
 const THEME = 'wadeeha-theme';
