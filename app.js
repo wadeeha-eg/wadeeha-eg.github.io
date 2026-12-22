@@ -1056,7 +1056,7 @@ function driverTrip(q) {
     ${later ? '' : nudgeWarn(q)}
     <div class="now"><small>👈 خطوتك دلوقتي</small><b>${nt[0]}</b><span>${nt[1]}</span>${step}${noAnswerBox(q)}</div>
     ${last ? `<p class="lastm"><small>آخر رسالة من العميل</small>${esc(last.text)}</p>` : ''}
-    ${later ? '' : msgBox(q, true)}</div>
+    ${later ? '' : msgBox(q, !q.received_at)}</div>
     ${fold('ord', '📦', 'الطلب', route(q), '', q.stage < 2)}
     ${fold('money', '💵', 'الفلوس', tripMoney(q), due > 0 ? `هتستلم ${money(due)}` : '')}
     ${q.client_lat ? `<a class="btn alt" href="https://www.google.com/maps?q=${q.client_lat},${q.client_lng}" target="_blank" rel="noopener">🗺️ مكان العميل على الخريطة</a>` : ''}
@@ -2307,6 +2307,100 @@ if ('serviceWorker' in navigator) addEventListener('load', () => navigator.servi
   const later = +localStorage.getItem('wadeeha-install-later') || 0;
   if (ios && !standalone() && Date.now() - later > 3 * 864e5) show(howTo());
 })();
+// ---------- المساعد: أسئلة جاهزة وردود واضحة، كله جوه الموقع ومفيش كلام بيتبعت لحد ----------
+// كل سؤال: [السؤال، كلمات بيتعرف بيها، الرد، الزرار]
+const HELP = {
+  guest: [
+    ['وديها بتعمل إيه؟', 'وديها ايه خدمه بتعمل', () => 'بتطلب حاجة تتجاب أو تتوصل، أو تحجز عربية. السواقين يبعتولك أسعارهم وانت تختار اللي يعجبك.'],
+    ['أسجّل إزاي؟', 'اسجل تسجيل حساب ادخل دخول', () => 'دوس «اطلب دلوقتي»، واكتب إيميلك. هيجيلك كود على الإيميل، اكتبه وكمّل بياناتك. بتعمل كده مرة واحدة.'],
+    ['الكود موصلنيش', 'كود موصلش رساله ايميل سبام', () => 'استنى دقيقة وبص في «البريد غير المرغوب» أو Spam. ولو الإيميل مكتوب غلط ارجع صلّحه واطلب كود جديد.'],
+    ['هدفع كام؟', 'سعر اسعار كام ادفع فلوس', () => 'السعر بيحدده السواق، وانت بتشوف كل الأسعار قبل ما توافق. الدفع كاش أو فودافون كاش.'],
+    ['عاوز أشتغل سواق', 'سواق اشتغل شغل', () => 'دوس «اشتغل سواق» وسجّل بياناتك وصور البطاقة والرخصة والمركبة. الإدارة بتراجعهم، وبعد الموافقة الطلبات توصلك.']
+  ],
+  client: [
+    ['أطلب إزاي؟', 'اطلب طلب اجيب هات', () => 'دوس «هاتلي حاجة» وجاوب على كل سؤال، وفي الآخر راجع الطلب وابعته. السواقين هيبعتولك أسعارهم وتختار واحد.', ['ابدأ طلب', 'bring']],
+    ['أبعت حاجة لحد إزاي؟', 'ابعت اوصل توصيل شنطه مستلم', () => 'دوس «وصّل حاجة» واكتب هتتاخد منين ورايحة لمين ورقمه. وتقدر تخلي اللي هيستلم هو اللي يدفع التوصيل.', ['وصّل حاجة', 'send']],
+    ['أحجز عربية إزاي؟', 'عربيه احجز حجز فرح سفر ميعاد', () => 'دوس «احجز عربية» واختار اليوم والساعة والمكان. أصحاب العربيات هيبعتولك أسعارهم.', ['احجز عربية', 'car']],
+    ['السواق اتأخر أعمل إيه؟', 'اتاخر متاخر تاخير فين مجاش', () => 'لو عدّى 10 دقايق من غير أي تحديث منه، هيظهرلك زرار «ابعت إنذار للسواق». لو ماردّش 5 دقايق رقمه هيظهرلك، ولو لسه ماشتراش تقدر تلغي من غير ما يتحسب عليك، والمقدم يرجعلك كامل.', ['افتح مشواري', 'trip']],
+    ['الطلب موصلنيش', 'موصلش موصلنيش استلمتش ضاع', () => 'لو السواق قال إنه سلّم وانت مااستلمتش، افتح المشوار ودوس «الطلب موصلنيش» واكتب حصل إيه. المشوار هيقف والإدارة تراجعه. اعمل كده خلال ساعتين، لأنه بعدها بيتقفل لوحده.', ['افتح مشواري', 'trip']],
+    ['ليه أحوّل مقدم؟', 'مقدم احول تحويل ليه', () => `لو تمن الحاجات أكتر من ${money(S.settings?.new_client_limit ?? 150)}، السواق محتاج جزء من الفلوس قبل ما يشتري. حوّل على رقم السواق اللي في الشاشة بس، واكتب رقم العملية.`],
+    ['المقدم مرجعليش', 'مرجعش مرجعليش فلوسي يرجع استرجاع', () => 'لو المشوار اتلغى، هتلاقي كارت المقدم في الرئيسية وعليه رقم السواق. لو قال إنه رجّعه وموصلكش، دوس إنه موصلش والإدارة هتتدخل.', ['افتح الرئيسية', 'home']],
+    ['التمن طلع أغلى', 'اغلى غالي تمن زاد فاتوره', () => 'لو التمن زاد كتير، السواق لازم يسألك قبل ما يشتري. دوس «موافق، اشتري» أو «مش موافق». وانت بتدفع اللي في الفاتورة.', ['افتح مشواري', 'trip']],
+    ['عاوز ألغي الطلب', 'الغي الغاء كنسل', () => `قبل ما تختار سواق، الإلغاء مجاني. بعد الاتفاق وقبل ما يشتري تقدر تلغي من تحت في صفحة المشوار، بس كل ${+S.settings?.cancel_max || 3} إلغاءات في الشهر بإنذار. بعد ما يشتري كلّم الإدارة.`, ['افتح مشواري', 'trip']],
+    ['أكلّم السواق إزاي؟', 'اكلم رقم اتصل رساله', () => 'من صفحة المشوار افتح «كلّم السواق» وابعتله رسالة أو صورة. رقمه بيظهرلك لما يستلم الحاجة، أو لو محتاج تحوّله مقدم.', ['افتح مشواري', 'trip']]
+  ],
+  driver: [
+    ['مش بتجيلي طلبات', 'طلبات مفيش مش بتجيلي بيجيلي اوردر', () => 'اتأكد إن زرار «متاح» مفتوح والإشعارات شغالة. وماينفعش تاخد طلب جديد لو عندك مشوار شغال، أو عليك مبلغ متأخر لوديها، أو مقدم لازم يرجع لعميل.', ['افتح الرئيسية', 'home']],
+    ['كتبت سعر غلط', 'سعر غلط اعدل تعديل اسحب', () => 'طول ما العميل ماوافقش، افتح «عدّل سعرك أو اسحبه» تحت الطلب وغيّره.', ['افتح الطلبات', 'home']],
+    ['التمن طلع أغلى', 'اغلى غالي تمن زاد فاتوره', () => 'اكتب التمن الفعلي. لو أعلى من المسموح هيظهرلك «اسأل العميل الأول». ماتشتريش غير لما يوافق.', ['افتح مشواري', 'trip']],
+    ['حاجة مش موجودة', 'موجوده ناقص مش لاقي بديل', () => 'افتح «في حاجة مش موجودة؟» واكتب اسمها. العميل هيرد عليك. لو ماردّش 5 دقايق رقمه هيظهرلك، وتقدر تلغي من غير ما يتحسب عليك.', ['افتح مشواري', 'trip']],
+    ['العميل مبيردش', 'مبيردش مردش عميل تحت البيت', () => 'لما توصل دوس «أنا تحت البيت». بعد 10 دقايق يظهرلك زرار يوريك رقمه، كلّمه. لو برضه مردّش اقفل المشوار من نفس المكان.', ['افتح مشواري', 'trip']],
+    ['المستلم مش موجود', 'مستلم رفض ارجع', () => 'كلّمه من زرار «اتصل بالمستلم». لو مفيش فايدة افتح «المستلم مش موجود أو رفض؟» ورجّع الحاجة للعميل، وأجرتك زي ما هي.', ['افتح مشواري', 'trip']],
+    ['ماستلمتش الفلوس', 'فلوس مدفعش استلمتش دفع', () => 'ماتدوسش «سلّمت واستلمت الفلوس». افتح «ماستلمتش الفلوس» واكتب حصل إيه، والإدارة هتراجع.', ['افتح مشواري', 'trip']],
+    ['نسبة وديها بتتحسب إزاي؟', 'نسبه عمولة عليك وديها احول حساب', () => `نسبة العميل ونسبتك بيتجمعوا في «عليك لوديها» بعد كل مشوار يخلص. لما يوصلوا ${money(S.settings?.min_settle || 50)} أو ييجي ميعاد التحصيل، حوّلهم من «حسابك مع وديها» واكتب رقم العملية.`, ['افتح حسابي مع وديها', 'acct']],
+    ['المقدم موصلنيش', 'مقدم تحويل موصلش', () => 'راجع رسالة فودافون كاش نفسها. لو الفلوس موصلتش دوس «لأ، موصلنيش»، وماتشتريش حاجة غير لما توصلك.', ['افتح مشواري', 'trip']],
+    ['عاوز ألغي المشوار', 'الغي الغاء كنسل عطل عطلت عطلان', () => `قبل ما تستلم الحاجة تقدر تلغي من تحت في صفحة المشوار، بس كل ${+S.settings?.cancel_max || 3} إلغاءات في الشهر بإنذار. لو العميل دفع مقدم لازم ترجّعه. بعد الاستلام كلّم الإدارة.`, ['افتح مشواري', 'trip']]
+  ]
+};
+const HELP_ALL = [
+  ['الإشعارات مش شغالة', 'اشعارات اشعار صوت تنبيه', () => 'افتحها من إعدادات الموبايل ← التطبيقات ← وديها أو Chrome ← الإشعارات. على الآيفون لازم تنزّل وديها على الشاشة الرئيسية الأول.'],
+  ['النت قطع، المشوار راح؟', 'نت انترنت قطع فصل شبكه', () => 'لأ، المشوار محفوظ. أول ما النت يرجع هتلاقيه زي ما هو.']
+];
+const helpWho = () => !S.me ? 'guest' : S.me.role === 'driver' ? 'driver' : 'client';
+const helpList = () => [...HELP[helpWho()], ...(S.me ? HELP_ALL : [])];
+// توحيد الحروف علشان «إلغاء» و«الغاء» يبقوا واحد
+const norm = t => String(t).toLowerCase().replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[^\u0600-\u06FFa-z0-9 ]/g, ' ').trim();
+const HSTOP = new Set(['ازاي', 'عاوز', 'عايز', 'اعمل', 'ايه', 'انا', 'علي', 'مش', 'هو', 'في', 'من', 'لو', 'ليه', 'كام']);
+function helpFind(q) {
+  const w = norm(q).split(/\s+/).filter(x => x.length > 1 && !HSTOP.has(x));
+  return helpList().map((h, i) => { const k = [...new Set(norm(h[0] + ' ' + h[1]).split(/\s+/))].filter(x => x.length > 1 && !HSTOP.has(x));
+    return [w.reduce((n, x) => n + (k.includes(x) ? 2 : x.length > 3 && k.some(y => y.length > 3 && (y.includes(x) || x.includes(y))) ? 1 : 0), 0), i]; })
+    .filter(x => x[0] > 0).sort((a, b) => b[0] - a[0]).slice(0, 3).map(x => x[1]);
+}
+const helpBox = document.createElement('div'); helpBox.id = 'help';
+helpBox.innerHTML = `<button id="help-b" type="button" aria-expanded="false" aria-controls="help-p"><span aria-hidden="true">؟</span>مساعدة</button>
+<section id="help-p" role="dialog" aria-label="مساعد وديها" hidden><header><b>مساعد وديها</b><button type="button" data-h="x" aria-label="اقفل المساعد">✕</button></header><div id="help-m" aria-live="polite"></div>
+<form id="help-f"><input id="help-q" maxlength="120" autocomplete="off" placeholder="اكتب سؤالك" aria-label="اكتب سؤالك"><button class="btn sm">اسأل</button></form></section>`;
+document.body.appendChild(helpBox);
+{
+  const btn = $('#help-b'), pan = $('#help-p'), box = $('#help-m');
+  const say = (h, me) => { const d = document.createElement('div'); d.className = me ? 'hm me' : 'hm'; d.innerHTML = h; box.appendChild(d); box.scrollTop = me ? box.scrollHeight : Math.max(0, d.offsetTop - box.offsetTop - 60); };
+  const qs = l => `<div class="hq">${l.map(i => `<button type="button" data-h="q" data-i="${i}">${esc(helpList()[i][0])}</button>`).join('')}</div>`;
+  const wa = () => `<a class="btn sm alt" href="https://wa.me/${intl(S.settings?.vf_number || '01065823150')}" target="_blank" rel="noopener">كلّم الإدارة واتساب</a>`;
+  const hello = () => { box.innerHTML = ''; say(`<p>${S.me ? `أهلاً يا ${esc((S.me.name || '').split(' ')[0])}. ` : 'أهلاً بيك. '}دوس على سؤالك، أو اكتبه تحت</p>${qs(helpList().map((_, i) => i))}`); };
+  const answer = i => { const h = helpList()[i]; if (!h) return; say(esc(h[0]), true);
+    const g = h[3], live = (S.trips || []).length > 0, show = g && S.me && (g[1] !== 'trip' || live);
+    say(`<p>${esc(h[2]())}</p><div class="hb">${show ? `<button type="button" class="btn sm" data-h="go" data-go2="${g[1]}">${esc(g[0])}</button>` : ''}<button type="button" class="btn sm alt" data-h="all">سؤال تاني</button>${wa()}</div>`); };
+  const close = () => { pan.hidden = true; btn.setAttribute('aria-expanded', 'false'); };
+  const open = () => { pan.hidden = false; hello(); box.scrollTop = 0; btn.setAttribute('aria-expanded', 'true'); $('#help-p [data-h=x]').focus({preventScroll: true}); };
+  btn.addEventListener('click', () => pan.hidden ? open() : close());
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !pan.hidden) { close(); btn.focus(); } });
+  pan.addEventListener('click', e => {
+    const b = e.target.closest('[data-h]'); if (!b) return; e.stopPropagation(); const k = b.dataset.h;
+    if (k === 'x') { close(); btn.focus(); }
+    if (k === 'all') { hello(); box.scrollTop = 0; }
+    if (k === 'q') answer(+b.dataset.i);
+    if (k === 'go') {
+      const g = b.dataset.go2; close(); S.myPage = S.fbPage = S.editMe = false;
+      const busy = (S.trips || []).find(r => !r.dispute && !isLater(r)) || (S.trips || [])[0];
+      if (g === 'trip') { S.sel = busy?.id || null; S.cView = 'home'; S.cur = pickCur(S.trips || []); refresh(); }
+      else if (g === 'home' || g === 'acct') { S.cView = 'home'; if (g === 'acct') { (S.folds = S.folds || {}).acct = true; } S.sel = 'home'; S.cur = null; }
+      else { S.sel = 'home'; S.cur = null; S.cView = g; delete S.f.w; delete S.f.wret; }
+      render(); scrollTo(0, 0);
+      if (g === 'acct') document.querySelector('[data-fold=acct]')?.scrollIntoView({block: 'center'});
+    }
+  });
+  $('#help-f').addEventListener('submit', e => {
+    e.preventDefault(); e.stopPropagation(); const i = $('#help-q'), q = i.value.trim(); if (q.length < 2) return; i.value = '';
+    say(esc(q), true); const l = helpFind(q);
+    say(l.length ? `<p>تقصد إيه من دول؟</p>${qs(l)}<div class="hb"><button type="button" class="btn sm alt" data-h="all">كل الأسئلة</button>${wa()}</div>` : `<p>مش لاقي رد على ده. شوف الأسئلة الجاهزة، أو كلّم الإدارة وهيساعدوك</p><div class="hb"><button type="button" class="btn sm" data-h="all">كل الأسئلة</button>${wa()}</div>`);
+  });
+}
+// الأدمن مش محتاجه، وبيستخبى وانت بتكتب علشان مايغطيش الزراير
+const helpShow = () => { const a = document.activeElement, typing = a && /INPUT|TEXTAREA|SELECT/.test(a.tagName) && a.id !== 'help-q'; helpBox.hidden = S.me?.role === 'admin' || !!document.getElementById('splash') || (typing && $('#help-p').hidden); };
+['focusin', 'focusout'].forEach(n => addEventListener(n, () => setTimeout(helpShow, 60)));
+new MutationObserver(helpShow).observe(document.body, {childList: true}); new MutationObserver(helpShow).observe(app, {childList: true}); helpShow();
+
 start();
 })();
 
