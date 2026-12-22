@@ -186,12 +186,12 @@ async function loadDriver() {
   ]);
   if (cur.error || open.error) throw cur.error || open.error;
   S.open = (open.data || []).filter(r => r.client_id !== S.me.id && (r.start_at ? new Date(r.start_at) : +new Date(r.created_at) + 6 * 3600e3) > Date.now());
-  const was = S.cur?.id, wasBusy = drvBusy(); S.trips = cur.data || []; if (S.sel === 'home') S.sel = null; S.cur = pickCur(S.trips);
+  const was = S.cur?.id, wasBusy = drvBusy(); S.trips = cur.data || []; if (S.sel === 'home' || (!wasBusy && drvBusy())) S.sel = null; S.cur = pickCur(S.trips);
   S.myOffers = Object.fromEntries((mine.data || []).map(o => [o.request_id, o.price]));
   S.openN = S.open.filter(r => !S.myOffers[r.id]).length;
   if (drvBusy()) S.open = []; // معاه مشوار: العدد بس، والتفاصيل تظهر لما يخلص
   if (S.cur && S.cur.id !== was) S.dTab = 'trip'; // العميل وافق: افتح المشوار حتى لو كان في «فلوسي»
-  else if (wasBusy && !S.cur && S.dTab === 'trip') { S.dTab = 'jobs'; if (S.openN && S.me.online) toast('المشوار خلص، والطلبات الجديدة ظهرتلك'); }
+  if (wasBusy && !drvBusy() && S.dTab === 'trip' && !S.cur?.dispute) { S.dTab = 'jobs'; if (S.openN && S.me.online) toast('الطلبات الجديدة ظهرتلك'); }
   const week = today.data || [];
   if (S.dm) S.dm = [...week, ...S.dm.filter(t => !week.some(z => z.id === t.id))];
   const ta = new Date(a), tb = new Date(b);
@@ -965,16 +965,16 @@ function pickCur(trips) {
   if (S.sel && S.sel !== 'home' && !trips.some(r => r.id === S.sel)) S.sel = null;
   if (S.sel === 'home') return null;
   const now = trips.filter(r => !r.dispute && !(r.status === 'accepted' && isLater(r)));
-  return trips.find(r => r.id === S.sel) || now.find(r => r.status === 'accepted') || now[0] || null;
+  return trips.find(r => r.id === S.sel) || (S.me?.role === 'driver' && now.find(busyTrip)) || now.find(r => r.status === 'accepted') || now[0] || null;
 }
 function fold(k, ic, t, body, side, open) {
   const on = (S.folds || {})[k] ?? !!open;
   return body ? `<details class="fold" data-fold="${k}" ${on ? 'open' : ''}><summary><span aria-hidden="true">${ic}</span><b>${t}</b>${side ? `<small>${side}</small>` : ''}</summary><div class="fold-b">${body}</div></details>` : '';
 }
-const stripBtn = r => `<button class="tstrip" data-act="trip-open" data-id="${esc(r.id)}"><span class="ti" aria-hidden="true">${r.dispute ? '🔎' : r.status === 'open' ? '⏳' : '📅'}</span><span class="tw"><b>${r.dispute ? 'الإدارة بتراجع المشوار' : r.status === 'open' ? (S.offN?.[r.id] ? `وصلك ${S.offN[r.id]} ${S.offN[r.id] === 1 ? 'سعر' : 'أسعار'}` : 'مستنيين الأسعار') : isLater(r) ? startTxt(r) : 'مشوار شغال'}</b><small>${esc(r.from_text)} ← ${esc(r.to_text)}</small></span><i>افتح</i></button>`;
-function tripStrip() {
-  const l = (S.trips || []).filter(r => !S.cur || r.id !== S.cur.id); if (!l.length) return '';
-  return `<div class="sec">${l.every(r => r.status === 'accepted' && !r.dispute && isLater(r)) ? 'مواعيد جاية' : S.cur ? 'طلباتك التانية' : S.me.role === 'driver' ? 'مشاوير لسه ماخلصتش' : 'طلباتك الشغالة'}</div>` + l.map(stripBtn).join('');
+const stripBtn = r => `<button class="tstrip" data-act="trip-open" data-id="${esc(r.id)}"><span class="ti" aria-hidden="true">${r.dispute ? '🔎' : r.status === 'open' || (S.me.role === 'driver' && r.delivered_at) ? '⏳' : '📅'}</span><span class="tw"><b>${r.dispute ? 'الإدارة بتراجع المشوار' : r.status === 'open' ? (S.offN?.[r.id] ? `وصلك ${S.offN[r.id]} ${S.offN[r.id] === 1 ? 'سعر' : 'أسعار'}` : 'مستنيين الأسعار') : isLater(r) ? startTxt(r) : S.me.role === 'driver' && r.delivered_at ? 'مستنيين العميل يأكد الاستلام' : 'مشوار شغال'}</b><small>${esc(r.from_text)} ← ${esc(r.to_text)}</small></span><i>افتح</i></button>`;
+function tripStrip(all) {
+  const l = (S.trips || []).filter(r => all || !S.cur || r.id !== S.cur.id); if (!l.length) return '';
+  return `<div class="sec">${l.every(r => r.status === 'accepted' && !r.dispute && isLater(r)) ? 'مواعيد جاية' : S.me.role === 'driver' ? 'مشاوير لسه ماخلصتش' : S.cur ? 'طلباتك التانية' : 'طلباتك الشغالة'}</div>` + l.map(stripBtn).join('');
 }
 function backStrip() { return S.sel && S.sel !== 'home' ? `<button class="back" data-act="trip-open" data-id="home">→ رجوع${S.me.role === 'driver' ? '' : ' للرئيسية'}</button>` : ''; }
 function heldCard(r) {
@@ -1444,7 +1444,9 @@ function nowTxt(q) {
 const netOut = (v, r) => v > 0 ? `هتاخد<b>${money(dNet(v, r))}</b>` : `هتاخد<b>—</b>`;
 // ---------- صفحة السواق: في شغل؟ هكسب كام؟ عليّا إيه؟ ----------
 const drvOn = () => S.me?.role === 'driver' && S.me.driver_status === 'approved' && !!S.me.name && !!S.person && !S.editMe && S.cView !== 'join';
-const drvBusy = () => (S.trips || []).some(r => r.status === 'accepted' && !r.dispute && !isLater(r));
+// مشغول = معاه مشوار لسه ماأكدش تسليمه (نفس _busy في القاعدة)
+const busyTrip = r => r.status === 'accepted' && !r.dispute && !r.delivered_at && !isLater(r);
+const drvBusy = () => (S.trips || []).some(busyTrip);
 // حاجة في حسابه مع وديها محتاجة منه خطوة
 const acctHot = () => { const x = S.acct || {}; return !!(x.late || x.rej_dir || (x.pend_id && x.pend_dir !== 'to_admin') || (!x.pend_id && +x.owed >= (+S.settings.min_settle || 50))); };
 function onlineCard() {
@@ -1504,7 +1506,7 @@ function bidSync(id) {
 const tripPage = q => pushCard() + backStrip() + turnBar(q) + driverWarn() + lateBanner() + refundCards() + (q.dispute ? heldCard(q) : driverTrip(q)) + tripStrip();
 // معاه مشوار شغال: بنقوله إن فيه طلبات مستنية من غير أي تفاصيل
 function lockPage() {
-  const r = S.trips.find(x => x.status === 'accepted' && !x.dispute && !isLater(x)), n = S.me.online ? S.openN || 0 : 0, t = turn(r);
+  const r = S.trips.find(busyTrip), n = S.me.online ? S.openN || 0 : 0, t = turn(r);
   return `<div class="hgreet"><b>الطلبات</b></div><div class="card center lock"><span class="lk" aria-hidden="true">🔒</span><h2>خلّص مشوارك علشان يبانلك الجديد</h2>
     <p class="sub">${n ? `فيه <b>${n === 1 ? 'طلب واحد' : n === 2 ? 'طلبين' : n <= 10 ? n + ' طلبات' : n + ' طلب'}</b> ${n === 1 ? 'مستنيك' : 'مستنيينك'}` : S.me.online ? 'مفيش طلبات جديدة دلوقتي' : 'انت مش متاح، فمش هيوصلك إشعار بالطلبات'}</p>
     ${t ? `<p class="lt"><small>${t[0] === 'd' ? 'الدور عليك' : 'الدور على العميل'}</small><b>${esc(t[2])}</b></p>` : ''}
@@ -1519,7 +1521,7 @@ function driver() {
   return `<div class="hgreet"><b>${greet()}</b></div>${onlineCard()}${sumStrip()}
   ${cxCard()}${driverWarn()}${refundCards()}
   ${got ? `<button class="tstrip" data-act="dtab" data-t="money"><span class="ti" aria-hidden="true">💸</span><span class="tw"><b>وديها حوّلتلك ${money(x.pend_amount)}</b><small>أكّد إنها وصلتك</small></span><i>افتح</i></button>` : ''}
-  ${S.toRate ? rateCard(S.toRate, 'العميل ' + (S.toRate.client?.name || '')) : ''}${tripStrip()}
+  ${S.toRate ? rateCard(S.toRate, 'العميل ' + (S.toRate.client?.name || '')) : ''}${tripStrip(1)}
   <div class="sec">طلبات جديدة ${me.online ? `<b>${S.open.length}</b>` : ''}</div>
   ${!me.online ? '<p class="empty">الطلبات هتظهر هنا لما تبقى متاح</p>' : S.open.length ? S.open.map(jobCard).join('') : `<p class="empty">مفيش طلبات دلوقتي. أول ما عميل يطلب ${S.push === 'on' ? 'هيجيلك إشعار' : 'هتلاقي الطلب هنا'}</p>`}`;
 }
@@ -2306,7 +2308,7 @@ async function act(a, d) {
       ['stars', 'rcmt', 'dpay', 'cpayx', 'ref2'].forEach(k => delete S.f[k]);
       await loadMe(); await loadRole();
       const finished = !S.cur || S.cur.id !== q.id || S.cur.status === 'done';
-      toast(finished ? 'المشوار خلص ✅ شكراً' : drv ? 'تمام، مستنيين العميل يأكد' : 'تمام، مستنيين السواق يأكد'); break;
+      toast(finished ? 'المشوار خلص ✅ شكراً' : drv ? 'تمام، والطلبات الجديدة اتفتحتلك لحد ما العميل يأكد' : 'تمام، مستنيين السواق يأكد'); break;
     }
     case 'confirm-client': {
       const {error} = await sb.rpc('confirm_client', {p_req: S.cur.id, p_amount: +d.amt});
@@ -2526,7 +2528,7 @@ const HELP = {
     ['أكلّم السواق إزاي؟', 'اكلم رقم اتصل رساله', () => 'من صفحة المشوار افتح «كلّم السواق» وابعتله رسالة أو صورة. رقمه بيظهرلك لما يستلم الحاجة، أو لو محتاج تحوّله مقدم.', ['افتح مشواري', 'trip']]
   ],
   driver: [
-    ['مش بتجيلي طلبات', 'طلبات مفيش مش بتجيلي بيجيلي اوردر', () => 'اتأكد إن الزرار الكبير فوق مكتوب عليه «انت متاح» والإشعارات شغالة. وماينفعش تاخد طلب جديد لو عندك مشوار شغال، أو عليك مبلغ متأخر لوديها، أو مقدم لازم يرجع لعميل.', ['افتح الرئيسية', 'home']],
+    ['مش بتجيلي طلبات', 'طلبات مفيش مش بتجيلي بيجيلي اوردر', () => 'اتأكد إن الزرار الكبير فوق مكتوب عليه «انت متاح» والإشعارات شغالة. وماينفعش تاخد طلب جديد لو عندك مشوار لسه ماأكدتش تسليمه، أو عليك مبلغ متأخر لوديها، أو مقدم لازم يرجع لعميل.', ['افتح الرئيسية', 'home']],
     ['كتبت سعر غلط', 'سعر غلط اعدل تعديل اسحب', () => 'طول ما العميل ماوافقش، افتح «عدّل سعرك أو اسحبه» تحت الطلب وغيّره.', ['افتح الطلبات', 'home']],
     ['التمن طلع أغلى', 'اغلى غالي تمن زاد فاتوره', () => 'اكتب التمن الفعلي. لو أعلى من المسموح هيظهرلك «اسأل العميل الأول». ماتشتريش غير لما يوافق.', ['افتح مشواري', 'trip']],
     ['حاجة مش موجودة', 'موجوده ناقص مش لاقي بديل', () => 'افتح «في حاجة مش موجودة؟» واكتب اسمها. العميل هيرد عليك. لو ماردّش 5 دقايق رقمه هيظهرلك، وتقدر تلغي من غير ما يتحسب عليك.', ['افتح مشواري', 'trip']],
@@ -2580,7 +2582,7 @@ document.body.appendChild(helpBox);
       const g = b.dataset.go2; close(); S.myPage = S.fbPage = S.editMe = false; S.dTab = 'jobs';
       const busy = (S.trips || []).find(r => !r.dispute && !isLater(r)) || (S.trips || [])[0];
       if (g === 'home' && S.me?.role === 'driver') { goTab('jobs').then(render); return; }
-      if (g === 'trip') { if (S.me?.role === 'driver') S.dTab = 'trip'; S.sel = busy?.id || null; S.cView = 'home'; S.cur = pickCur(S.trips || []); refresh(); }
+      if (g === 'trip') { if (S.me?.role === 'driver') S.dTab = 'trip'; S.sel = S.me?.role === 'driver' ? null : busy?.id || null; S.cView = 'home'; S.cur = pickCur(S.trips || []); refresh(); }
       else if (g === 'acct') { goTab('money').catch(x => { console.error(x); render(); }).then(render); return; }
       else if (g === 'home') { S.cView = 'home'; S.sel = 'home'; S.cur = null; }
       else { S.sel = 'home'; S.cur = null; S.cView = g; delete S.f.w; delete S.f.wret; }
