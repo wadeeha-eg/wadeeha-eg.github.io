@@ -626,6 +626,17 @@ main.land{max-width:none;padding:0}
 .l-steps li:not(:last-child)::after{content:"";position:absolute;inset-inline-start:20px;top:42px;bottom:0;border-inline-start:3px dashed #ff8a3d}
 .l-steps li:last-child{padding-bottom:0}
 .l-steps p{color:light-dark(#4d5d70,#b0bfd0)}
+/* التقييم المتبادل */
+.l-rate{background:#0f2a44;color:#c9d6e5}
+.land .l-rate h2,.land .l-rate h3{color:#fff}
+.l-rate .l-in>p{margin-top:12px;max-width:38em;font-size:16px}
+.l-rcs{display:grid;gap:30px;margin-top:30px}
+.l-rc p{margin-top:10px;max-width:28em}
+.l-rc small{display:block;color:#ffb37f;font-weight:500;font-size:13.5px}
+.l-stars{display:flex;margin:4px 0 2px;margin-inline-start:-6px}
+.land .l-stars button{font-size:36px;line-height:1;width:48px;height:50px;padding:0;color:#5b7793;transition:transform .15s}
+.land .l-stars button.on{color:#ffc94d}
+.land .l-stars button:active{transform:scale(1.2)}
 .l-trust dl{margin:26px 0 0;display:grid;gap:24px}
 .l-trust dt{font-weight:700;font-size:17px;color:var(--brand)}
 .l-trust dd{margin:2px 0 0;color:var(--mute);line-height:1.85}
@@ -661,6 +672,7 @@ main.land{max-width:none;padding:0}
   .l-steps li{padding:62px 0 0}
   .l-steps li:not(:last-child)::after{inset-inline:52px -20px;top:20px;bottom:auto;border:0;border-top:3px dashed #ff8a3d}
   .l-trust{display:grid;grid-template-columns:.8fr 1.6fr;gap:40px}.l-trust dl{margin-top:4px;grid-template-columns:1fr 1fr;gap:30px 36px}
+  .l-rcs{grid-template-columns:1fr 1fr;gap:0}.l-rc+.l-rc{border-inline-start:1px solid #ffffff2e;padding-inline-start:36px}
   .l-drv .l-in{grid-template-columns:1.5fr 1fr}
   .l-faq{display:grid;grid-template-columns:.8fr 1.6fr;gap:40px}.l-faq>div{margin-top:0}
 }

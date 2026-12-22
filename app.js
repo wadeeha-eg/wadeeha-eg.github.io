@@ -564,6 +564,13 @@ function demoDraw(focus) {
   const el = document.getElementById('ldemo'); if (!el) return;
   el.outerHTML = demoBox(); document.querySelector('#ldemo ' + focus)?.focus({preventScroll: true});
 }
+// التقييم المتبادل: نجوم الزائر يجرّبها بنفسه، ومش بتتبعت لأي حد
+const LRATE = {c: ['العميل يقيّم السواق', 'تقييمه بيظهر لكل عميل جنب سعره، فتختار وانت مطمّن', 'السواق'], d: ['السواق يقيّم العميل', 'السواقين بيشوفوا تقييمك مع طلبك قبل ما يبعتوا أسعارهم', 'العميل']};
+function lRate(k) {
+  const [t, s, who] = LRATE[k], n = (S.dst || {})[k] || 0;
+  return `<div class="l-rc" id="lrate-${k}"><h3>${t}</h3><div class="l-stars" role="group" aria-label="${t}">${[1, 2, 3, 4, 5].map(i => `<button data-lstar="${k}${i}" class="${i <= n ? 'on' : ''}" aria-pressed="${i === n}" aria-label="${i} من 5">★</button>`).join('')}</div>
+    <small aria-live="polite">${n ? `قيّمت ${who} ${n} من 5` : 'جرّب، دوس على النجوم'}</small><p>${s}</p></div>`;
+}
 function landing() {
   const wa = 'https://wa.me/' + intl(S.settings.vf_number || '01065823150');
   const svc = (go, art, vb, t, s, cta) => `<li><svg viewBox="${vb}" aria-hidden="true">${art}</svg><div><h3>${t}</h3><p>${s}</p></div><button data-pick="${go}">${cta}</button></li>`;
@@ -584,8 +591,11 @@ function landing() {
       <ol class="l-steps">
         <li><h3>اكتب طلبك</h3><p>عاوز إيه، ومنين لفين. ولو في بالك سعر، اكتبه</p></li>
         <li><h3>قارن العروض</h3><p>كل سواق بيبعت سعره، وتشوف مركبته وتقييمه قبل ما توافق</p></li>
-        <li><h3>تابع لحد ما يوصل</h3><p>بتشوف السواق وصل لفين، وتكلمه، وبعدها تقيّمه</p></li>
+        <li><h3>تابع لحد ما يوصل</h3><p>بتشوف السواق وصل لفين، وتكلمه، وبعدها تقيّموا بعض</p></li>
       </ol></div></section>
+    <section class="l-sec l-rate"><div class="l-in"><h2>السواق بيتقيّم، والعميل كمان</h2>
+      <p>بعد كل مشوار، كل واحد فيكم بيدي التاني تقييم من 5 نجوم ويقدر يكتب رأيه. التقييم جزء من تأكيد التسليم والاستلام</p>
+      <div class="l-rcs">${lRate('c')}${lRate('d')}</div></div></section>
     <section class="l-sec"><div class="l-in l-trust"><h2>عارف مين جايلك</h2>
       <dl>
         <div><dt>السواقين متراجعين</dt><dd>كل سواق بيبعت صورته وبطاقته ورخصة مركبته، والإدارة بتراجعهم قبل ما يشتغل</dd></div>
@@ -1859,6 +1869,7 @@ document.addEventListener('click', async e => {
   const d = b.dataset;
   if (d.ldemo) { S.demo = d.ldemo; S.demoO = null; return demoDraw(`[data-ldemo="${d.ldemo}"]`); }
   if (d.loffer) { S.demoO = S.demoO === d.loffer ? null : d.loffer; return demoDraw(`[data-loffer="${d.loffer}"]`); }
+  if (d.lstar) { const k = d.lstar[0]; S.dst = {...S.dst, [k]: +d.lstar[1]}; document.getElementById('lrate-' + k).outerHTML = lRate(k); document.querySelector(`[data-lstar="${d.lstar}"]`)?.focus({preventScroll: true}); return; }
   if (d.lgo) { document.getElementById(d.lgo)?.scrollIntoView({behavior: RM.matches ? 'auto' : 'smooth'}); return; }
   if (d.go) { S.cView = d.go; render(); scrollTo(0, 0); return; }
   if (d.mode) { S.f.mode = d.mode; render(); return; }
