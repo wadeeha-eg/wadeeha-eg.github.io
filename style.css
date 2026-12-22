@@ -560,3 +560,7 @@ header{border-bottom:1px solid light-dark(transparent,#ff8a3d55)}
   .top .who-me .rolechip{grid-column:1;grid-row:2;justify-self:start}
   .top .who-me .me-b{grid-column:2;grid-row:1 / span 2;margin:0}
 }
+
+/* تنبيه الـ Spam في صفحة الكود */
+.spam{display:flex;gap:10px;align-items:flex-start;margin:0 0 14px;padding:11px 13px;border:1px solid color-mix(in srgb,#ff8a3d 55%,transparent);border-radius:12px;background:color-mix(in srgb,#ff8a3d 12%,var(--card));color:var(--ink);font-size:14px;line-height:1.7}
+.spam b{display:block}
