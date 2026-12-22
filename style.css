@@ -524,7 +524,7 @@ header{border-bottom:1px solid light-dark(transparent,#ff8a3d55)}
 .top .inst .ii{font-size:16px;line-height:1}
 .top .inst:disabled{background:transparent;border-color:#ffffff40;color:#ffffffb0;cursor:default}
 .top .inst:disabled .ii{color:#5fd197;font-weight:800}
-@media(max-width:480px){.top .inst{width:38px;padding:0;justify-content:center}.top .inst .il{display:none}}
+
 .top .inst{margin-inline-start:auto}.top .inst+.thm{margin-inline-start:0}
 
 /* شاشة الافتتاح: رسالة صغيرة «المس الشاشة» تحت في النص */
@@ -532,3 +532,31 @@ header{border-bottom:1px solid light-dark(transparent,#ff8a3d55)}
 #splash .tap.gone{opacity:0!important;animation:none}
 @keyframes tapPulse{0%,100%{transform:translateX(-50%) scale(1)}50%{transform:translateX(-50%) scale(1.07)}}
 @media (prefers-reduced-motion:reduce){#splash .tap{animation:none;opacity:1}}
+/* ============ ترتيب الهيدر ============ */
+/* الكمبيوتر: اللوجو يمين، وزرار التنزيل والوضع الليلي في النص، وبيانات الحساب شمال بخط فاصل */
+.top{flex-wrap:wrap;row-gap:8px}
+.top .who-me:empty{display:none}
+.top .who-me{padding-inline-start:14px;border-inline-start:1px solid #ffffff26;margin-inline-start:6px}
+.top .who-me .me-n{font-size:var(--fs-sm,13px)}
+/* الموبايل: صف فوق فيه اللوجو والزراير، وصف تحت فيه الحساب بعرض الهيدر كله */
+@media(max-width:600px){
+  header{padding:10px 14px}
+  .top{gap:8px}
+  .top .home .logo{height:38px}
+  .top .inst{height:36px;padding:0 12px;font-size:12.5px;gap:5px}
+  .top .inst .ii{font-size:15px}
+  .top .thm{width:36px;height:36px;font-size:16px}
+  .top .who-me{order:3;flex-basis:100%;flex-direction:row;align-items:center;gap:8px;margin:0;padding:8px 0 0;border-inline-start:0;border-top:1px solid #ffffff1f}
+  .top .who-me .me-n{max-width:none;flex:1;min-width:0}
+  .top .who-me .me-b{margin-inline-start:auto;flex:none}
+  .top .who-me button{min-height:30px;padding:2px 10px}
+  .top .who-me{gap:6px}
+  .top .who-me .rolechip{padding:3px 9px;flex:none}
+}
+@media(max-width:340px){.top .inst .il{display:none}.top .inst{width:36px;padding:0;justify-content:center}}@media(max-width:600px){
+  /* صف الحساب: الاسم وتحته نوع الحساب يمين، وزراير حسابي وخروج شمال */
+  .top .who-me{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:10px;row-gap:3px;align-items:center}
+  .top .who-me .me-n{grid-column:1;grid-row:1;justify-self:start;max-width:100%;font-size:14px;font-weight:700}
+  .top .who-me .rolechip{grid-column:1;grid-row:2;justify-self:start}
+  .top .who-me .me-b{grid-column:2;grid-row:1 / span 2;margin:0}
+}
