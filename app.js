@@ -1125,15 +1125,16 @@ function problemBox(q) {
     <input id="pbw" maxlength="300" value="${fv('pbw')}" aria-label="حصل إيه؟" placeholder="${drv ? 'مثلاً: العميل قال هيدفع بعدين' : 'مثلاً: محدش جه لحد دلوقتي'}"><button class="btn bad" data-act="problem">بلّغ الإدارة</button></details>`;
 }
 // ---------- أقسام «هاتلي حاجة» ----------
-// t الاسم، the بالتعريف، any لو مكتبش محل، kg بالوزن، req لازم اسم المحل
+// t الاسم، the بالتعريف، any لو مكتبش محل، req لازم اسم المحل
+// kg: الصنف بيبدأ بالكيلو (وإلا بالعدد)، pc: بالعدد بس. الباقي العميل يختار لكل صنف
 const CATS = {
   rest: {ic: '🍽️', t: 'مطعم', the: 'المطعم', any: '', req: 1, ph: 'مثلاً: وجبة فراخ مشوية'},
   hyper: {ic: '🛒', t: 'هايبر', the: 'الهايبر', any: 'أي هايبر قريب', ph: 'مثلاً: زيت كبير'},
   veg: {ic: '🥬', t: 'خضار', the: 'محل الخضار', any: 'أي محل خضار قريب', kg: 1, ph: 'مثلاً: طماطم'},
   fruit: {ic: '🍎', t: 'فاكهة', the: 'محل الفاكهة', any: 'أي محل فاكهة قريب', kg: 1, ph: 'مثلاً: موز'},
-  pharm: {ic: '💊', t: 'صيدلية', the: 'الصيدلية', any: 'أقرب صيدلية', ph: 'مثلاً: بنادول أزرق'},
+  pharm: {ic: '💊', t: 'صيدلية', the: 'الصيدلية', any: 'أقرب صيدلية', pc: 1, ph: 'مثلاً: بنادول أزرق'},
   meat: {ic: '🍗', t: 'لحوم وفراخ وأسماك', the: 'المحل', any: 'أي محل لحوم أو فراخ أو أسماك قريب', kg: 1, ph: 'مثلاً: صدور فراخ'},
-  beauty: {ic: '💄', t: 'مستحضرات واكسسوارات', the: 'المحل', any: 'أي محل مستحضرات قريب', ph: 'مثلاً: شامبو'},
+  beauty: {ic: '💄', t: 'مستحضرات واكسسوارات', the: 'المحل', any: 'أي محل مستحضرات قريب', pc: 1, ph: 'مثلاً: شامبو'},
   clean: {ic: '🧴', t: 'منظفات', the: 'محل المنظفات', any: 'أي محل منظفات قريب', ph: 'مثلاً: مسحوق غسيل'},
   roast: {ic: '🥜', t: 'محمصة', the: 'المحمصة', any: 'أي محمصة قريبة', kg: 1, ph: 'مثلاً: لب سوري'},
   other: {ic: '🛍️', t: 'حاجة تانية', the: 'المحل', any: 'أي محل قريب', ph: 'اكتب عاوز إيه'}
@@ -1173,19 +1174,20 @@ function gLoad(k, x) {
 }
 const gClear = re => Object.keys(S.f).forEach(k => { if (re.test(k)) delete S.f[k]; });
 const KGS = [.125, .25, .5, .75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 3.5, 4, 4.5, 5, 6, 7, 8, 9, 10, 12, 15, 20];
-const pcTxt = n => n === 1 ? 'واحدة' : n === 2 ? '2 حبة' : n + ' حبات';
+// لو صنف قديم متسجّل بالكيلو في قسم بالعدد بس، الاختيار بيفضل ظاهر
+const gUnit = (k, x) => gCat(k).pc && x.u === 'pc' ? '' : `<div class="seg gu" role="group" aria-label="بيتباع إزاي؟">${[['pc', 'بالعدد'], ['kg', 'بالكيلو']].map(([u, t]) => `<button type="button" data-gu="${u}" data-k="${k}" data-j="${x.j}" aria-pressed="${x.u === u}">${t}</button>`).join('')}</div>`;
 function gEdit(k) {
   const c = gCat(k), g = gRead(k), n = g.rows.length, w = c.kg ? 'نوع' : 'صنف';
   return g.rows.map(x => { const id = k + '-' + x.j, a = `data-gk="${k}" data-gj="${x.j}"`;
     const price = `<div><label for="gc-${id}" id="gl-${id}">${x.u === 'kg' ? 'سعر الكيلو' : 'سعر الواحدة'}</label><input id="gc-${id}" ${a} type="number" inputmode="decimal" min="0" step="0.5" value="${fv('gc-' + id)}" placeholder="بالجنيه"></div>`;
-    const qty = c.kg ? `<div><label for="gq-${id}">الوزن أو العدد</label><select id="gq-${id}" ${a}><optgroup label="بالوزن">${[...new Set([...KGS, ...(x.u === 'kg' ? [x.q] : [])])].sort((p, q) => p - q).map(v => `<option value="k${v}" ${x.u === 'kg' && v === x.q ? 'selected' : ''}>${kgTxt(v)}</option>`).join('')}</optgroup><optgroup label="بالعدد">${[...new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, ...(x.u === 'pc' ? [x.q] : [])])].map(v => `<option value="p${v}" ${x.u === 'pc' && v === x.q ? 'selected' : ''}>${pcTxt(v)}</option>`).join('')}</optgroup></select></div>`
+    const qty = x.u === 'kg' ? `<div><label for="gq-${id}">الوزن</label><select id="gq-${id}" ${a}>${[...new Set([...KGS, x.q])].filter(v => v > 0).sort((p, q) => p - q).map(v => `<option value="k${v}" ${v === x.q ? 'selected' : ''}>${kgTxt(v)}</option>`).join('')}</select></div>`
       : `<div><label for="gq-${id}">العدد</label><div class="stpr"><button type="button" data-gq="-1" data-k="${k}" data-j="${x.j}" aria-label="قلّل">−</button><input id="gq-${id}" ${a} type="number" inputmode="numeric" min="1" value="${x.q || ''}"><button type="button" data-gq="1" data-k="${k}" data-j="${x.j}" aria-label="زوّد">+</button></div></div>`;
     return `<div class="gi"><div class="gi-h"><label for="gn-${id}">${w} ${x.j + 1}</label><b id="gt-${id}">${x.t ? money(x.t) : ''}</b>${n > 1 ? `<button type="button" class="x" data-gdel="${x.j}" data-k="${k}" aria-label="امسح ${w} ${x.j + 1}">✕</button>` : ''}</div>
-      <input id="gn-${id}" ${a} maxlength="80" value="${fv('gn-' + id)}" placeholder="${x.j ? w + ' تاني' : c.ph}"><div class="gi-g">${c.kg ? qty + price : price + qty}</div></div>`; }).join('')
+      <input id="gn-${id}" ${a} maxlength="80" value="${fv('gn-' + id)}" placeholder="${x.j ? w + ' تاني' : c.ph}">${gUnit(k, x)}<div class="gi-g">${x.u === 'kg' ? qty + price : price + qty}</div></div>`; }).join('')
     + (n < 20 ? `<button type="button" class="add" data-gadd="${k}">+ ${w} تاني</button>` : '')
     + `<div class="gest" id="gx-${k}" ${g.miss ? '' : 'hidden'}><label for="ge-${k}">كتبت حاجات من غير سعر. تمنها كلها كام تقريباً؟</label><input id="ge-${k}" data-gk="${k}" type="number" inputmode="decimal" min="1" value="${fv('ge-' + k)}" placeholder="بالجنيه"></div><div class="gsum" id="gs-${k}">${gSum(k, g)}</div>`;
 }
-const gSum = (k, g) => { const c = gCat(k); return `<span>إجمالي ${CATS[gKey(k)] && gKey(k) !== 'other' ? c.t : 'الحاجات'}${g.l.length ? `<small>${gCnt(g.l.length, c.kg)}${g.kg ? ' · ' + kgTxt(g.kg) : ''}</small>` : ''}</span><b>${money(g.total)}</b>`; };
+const gSum = (k, g) => { const c = gCat(k); return `<span>إجمالي ${CATS[gKey(k)] && gKey(k) !== 'other' ? c.t : 'الحاجات'}${g.l.length ? `<small>${gCnt(g.l.length, c.kg)}${g.kg ? ' · الوزن ' + kgTxt(g.kg) : ''}</small>` : ''}</span><b>${money(g.total)}</b>`; };
 // وهو بيكتب: الأرقام بتتحسب من غير ما الصفحة تتعاد
 function gSync(k) {
   const g = gRead(k), el = i => document.getElementById(i);
@@ -2826,6 +2828,7 @@ document.addEventListener('click', async e => {
   if (d.gcat) { const on = catsOn(), has = on.some(k => gKey(k) === d.gcat); if (!has && on.length >= 5) return toast('5 أماكن بالكتير في الطلب الواحد'); S.f.cats = has ? on.filter(k => gKey(k) !== d.gcat) : [...on, d.gcat]; delete S.f.wret; render(); return; }
   if (d.gadd) { const k = d.gadd, n = gN(k), e = gRead(k).rows.find(x => !x.n), at = e ? e.j : n; if (!e) { S.f['gk-' + k] = n + 1; render(); } document.getElementById(`gn-${k}-${at}`)?.focus(); return; }
   if (d.gdel != null) { const k = d.k, n = gN(k); for (let j = +d.gdel; j < n; j++) for (const p of ['gn-', 'gc-', 'gq-']) { const v = j < n - 1 ? S.f[`${p}${k}-${j + 1}`] : null; if (v == null) delete S.f[`${p}${k}-${j}`]; else S.f[`${p}${k}-${j}`] = v; } S.f['gk-' + k] = Math.max(1, n - 1); render(); return; }
+  if (d.gu) { const id = `gq-${d.k}-${d.j}`; S.f[id] = d.gu === 'kg' ? 'k1' : 'p1'; render(); return; }
   if (d.gq) { const id = `gq-${d.k}-${d.j}`, v = Math.min(999, Math.max(1, Math.round(gQ(S.f[id] ?? 1).q) + +d.gq)); S.f[id] = String(v); const el = document.getElementById(id); if (el) el.value = v; gSync(d.k); return; }
   if (d.occ) { S.f.occ = d.occ; render(); return; }
   if (d.payer) { S.f.payer = d.payer; render(); return; }
