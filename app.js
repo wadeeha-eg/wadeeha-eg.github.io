@@ -383,8 +383,10 @@ function roleTxt() {
 function render() {
   const a = document.activeElement, id = a && a.id;
   let s1, s2; try { s1 = a.selectionStart; s2 = a.selectionEnd; } catch (e) {}
-  app.className = S.me && S.me.role === 'admin' ? 'wide' : '';
+  const wasLand = app.classList.contains('land'), land = isLand();
+  app.className = land ? 'land' : S.me && S.me.role === 'admin' ? 'wide' : '';
   app.innerHTML = view();
+  if (wasLand && !land) scrollTo(0, 0);
   $('#whoMe').innerHTML = S.me ? `<span class="rolechip">${roleTxt()}</span><span class="me-n">${esc(S.me.name || S.me.email)}</span><span class="me-b">${S.me.name ? `<button data-act="my">حسابي</button>` : ''}<button data-act="logout">خروج</button></span>` : '';
   if (id) { const e = document.getElementById(id); if (e && e.tagName !== 'BUTTON') { e.focus(); try { e.setSelectionRange(s1, s2); } catch (x) {} } }
   placeMarker();
@@ -392,7 +394,7 @@ function render() {
   statsTick();
 }
 function view() {
-  if (!S.me) return statsBar('out') + login();
+  if (!S.me) return isLand() ? landing() : login();
   if (!S.me.name || S.cView === 'join' || S.editMe || (S.me.role !== 'admin' && !S.person)) return onboard();
   if (S.fbPage) return fbPage();
   if (S.myPage) return myPage();
@@ -523,19 +525,95 @@ async function quickIn(s) {
 const PICK = 'wadeeha-pick';
 const PICKS = {client: ['👤', 'عميل', 'عاوز أطلب مشاوير'], moto: ['🛵', 'سواق موتوسيكل', 'هشتغل بالموتوسيكل بتاعي'], car: ['🚗', 'سواق عربية', 'هشتغل بالعربية بتاعتي']};
 const getPick = () => { try { const p = localStorage.getItem(PICK); return PICKS[p] ? p : null; } catch (e) { return null; } };
-function pickScreen() {
-  return `<div class="card center"><h2>أهلاً بيك في وديها 👋</h2><p class="sub">انت داخل وديها كـ؟</p>
-    <div class="picks">${Object.entries(PICKS).map(([k, [i, t, s]]) => `<button class="pick3" data-pick="${k}"><span class="pi" aria-hidden="true">${i}</span><b>${t}</b><small>${s}</small></button>`).join('')}</div>
-    <button class="back" data-act="have-acc" style="margin-top:14px">عندي حساب قبل كده، دخّلني على طول</button></div>`;
+// رسومات صفحة الزوار
+const L_MOTO = `<ellipse cx="98" cy="111" rx="78" ry="5" fill="#00000038"/>
+  <rect x="16" y="20" width="52" height="46" rx="7" fill="#e2580c"/><path d="M16 34V27a7 7 0 0 1 7-7h38a7 7 0 0 1 7 7v7z" fill="#ffb37f"/><path d="M30 46h24M36 54h12" stroke="#fff" stroke-width="4" stroke-linecap="round"/>
+  <path d="M34 86Q36 68 52 68H106Q112 68 113 78L115 93H76Q72 75 53 75 40 75 34 86Z" fill="#dfe7f1"/><path d="M108 85H136V94H108Z" fill="#b5c3d4"/>
+  <circle cx="52" cy="92" r="18" fill="#13253a"/><circle cx="52" cy="92" r="8" fill="#dfe7f1"/><circle cx="152" cy="92" r="18" fill="#13253a"/><circle cx="152" cy="92" r="8" fill="#dfe7f1"/>
+  <path d="M127 94 138 46H147L151 90 140 94Z" fill="#dfe7f1"/><path d="M130 86Q150 62 172 84L166 88Q151 74 136 90Z" fill="#b5c3d4"/><path d="M143 47 135 36H125" stroke="#7d8fa3" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="149" cy="54" r="5" fill="#ffd34d"/>
+  <rect x="68" y="62" width="46" height="8" rx="4" fill="#13253a"/>
+  <path d="M90 62 116 65 119 86" stroke="#3f6288" stroke-width="12" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M118 90H130" stroke="#13253a" stroke-width="7" stroke-linecap="round"/>
+  <path d="M80 64Q78 38 91 34H105Q113 46 102 66Z" fill="#2f74b5"/><path d="M99 43 113 53 127 38" stroke="#1f5c96" stroke-width="8" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="128" cy="37" r="4.5" fill="#ffcf9e"/>
+  <circle cx="103" cy="22" r="11" fill="#ffcf9e"/><path d="M89 23Q88 6 104 6 118 7 118 20L104 20 101 27Q91 29 89 23Z" fill="#1f5c96"/>`;
+const L_BAG = `<ellipse cx="60" cy="74" rx="40" ry="4" fill="#00000022"/><path d="M40 26Q34 8 46 10 52 12 50 26Z" fill="#3f9a5f"/><path d="M50 26Q50 2 60 6 68 10 60 26Z" fill="#5fb87c"/><circle cx="75" cy="20" r="11" fill="#d8392b"/><path d="M75 10l-5-3M75 10l5-4" stroke="#3f9a5f" stroke-width="3" stroke-linecap="round"/><path d="M30 24H90L86 74H34Z" fill="#e2580c"/><path d="M30 24H90L89 34H31Z" fill="#b8460a"/><path d="M48 44Q60 60 72 44" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round"/>`;
+const L_BOX = `<ellipse cx="60" cy="74" rx="42" ry="4" fill="#00000022"/><path d="M24 26H96V74H24Z" fill="#d9a066"/><path d="M24 26 34 10H86L96 26Z" fill="#eabf8b"/><path d="M52 10H68L70 26V44L60 38 50 44V26Z" fill="#2f74b5"/><path d="M76 60H88M80 66H88" stroke="#8a5c2c" stroke-width="3" stroke-linecap="round"/>`;
+// ---------- صفحة الزوار: أول حاجة يشوفها اللي لسه مسجلش ----------
+const isLand = () => !S.me && S.auth === 'email' && !S.picked && !getSaved();
+// مثال تفاعلي: الزائر يختار نوع الطلب ويشوف العروض بتيجي إزاي. كله مثال ومكتوب عليه كده
+const DEMO = {
+  bring: {t: 'هاتلي حاجة', what: '2 كيلو طماطم وعلبة دوا', from: 'سوق الخضار', to: 'البيت', v: 'سواق موتوسيكل', o: [15, 20, 25]},
+  send: {t: 'وصّل حاجة', what: 'شنطة هدوم', from: 'البيت', to: 'شارع المحطة', v: 'سواق موتوسيكل', o: [15, 18, 25]},
+  car: {t: 'احجز عربية', what: 'زفة فرح يوم الخميس', from: 'البيت', to: 'قاعة الفرح', v: 'سواق عربية', o: [350, 400, 450]}
+};
+function demoBox() {
+  const k = DEMO[S.demo] ? S.demo : 'bring', x = DEMO[k], on = S.demoO;
+  return `<div class="l-demo" id="ldemo">
+    <div class="l-tabs" role="group" aria-label="نوع الطلب">${Object.entries(DEMO).map(([i, d]) => `<button data-ldemo="${i}" aria-pressed="${i === k}">${d.t}</button>`).join('')}</div>
+    <div class="l-screen">
+      <svg class="l-map" viewBox="0 0 360 150" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+        <g class="blk1"><rect x="16" y="12" width="70" height="38" rx="5"/><rect x="112" y="-10" width="74" height="60" rx="5"/><rect x="212" y="10" width="54" height="40" rx="5"/><rect x="292" y="-8" width="80" height="58" rx="5"/><rect x="-10" y="76" width="96" height="30" rx="5"/><rect x="112" y="76" width="74" height="86" rx="5"/><rect x="212" y="76" width="54" height="30" rx="5"/><rect x="292" y="76" width="80" height="86" rx="5"/><rect x="16" y="130" width="70" height="40" rx="5"/><rect x="212" y="130" width="54" height="40" rx="5"/></g>
+        <path class="rt" pathLength="100" d="M314 63 H199 V118 H99 V63 H52"/>
+        <circle class="a" cx="314" cy="63" r="8"/><path class="b" d="M52 66c-9-11-13-16-13-23a13 13 0 0 1 26 0c0 7-4 12-13 23z"/><circle cx="52" cy="43" r="5" fill="#fff"/></svg>
+      <div class="l-req"><b>${x.what}</b><span>من ${x.from} إلى ${x.to}</span></div>
+      <p class="l-hint" aria-live="polite">${on !== null && on !== undefined ? `اتفقتوا على ${x.o[on]} ج، والسواق في الطريق` : 'دوس على العرض اللي يعجبك'}</p>
+      <div class="l-offers">${x.o.map((p, i) => `<button data-loffer="${i}" aria-pressed="${on === String(i)}"><span class="l-v"><svg viewBox="${k === 'car' ? '0 34 200 86' : '10 2 166 116'}" aria-hidden="true">${k === 'car' ? CAR_ART : L_MOTO}</svg></span><span class="l-n">${x.v}</span><b>${p} ج</b></button>`).join('')}</div>
+      <small class="l-eg">مثال للتوضيح، والأسعار الحقيقية بيحددها السواقين</small>
+    </div></div>`;
+}
+function demoDraw(focus) {
+  const el = document.getElementById('ldemo'); if (!el) return;
+  el.outerHTML = demoBox(); document.querySelector('#ldemo ' + focus)?.focus({preventScroll: true});
+}
+function landing() {
+  const wa = 'https://wa.me/' + intl(S.settings.vf_number || '01065823150');
+  const svc = (go, art, vb, t, s, cta) => `<li><svg viewBox="${vb}" aria-hidden="true">${art}</svg><div><h3>${t}</h3><p>${s}</p></div><button data-pick="${go}">${cta}</button></li>`;
+  const faq = (q, a) => `<details><summary>${q}</summary><p>${a}</p></details>`;
+  return `<section class="l-hero"><div class="l-in">
+      <div class="l-copy"><h2>اطلب اللي عاوزه، واختار السعر اللي يعجبك</h2>
+        <p>موتوسيكلات وعربيات في بني مزار. اكتب طلبك، والسواقين يبعتولك أسعارهم، وانت اللي تختار</p>
+        <div class="l-cta"><button class="l-main" data-pick="client">اطلب دلوقتي</button><button class="l-ghost" data-lgo="l-drv">اشتغل سواق</button></div>
+        <button class="l-link" data-act="have-acc">عندي حساب، دخّلني</button></div>
+      ${demoBox()}</div></section>
+    <section class="l-sec"><div class="l-in"><h2>وديها بتعملك إيه؟</h2>
+      <ul class="l-svc">
+        ${svc('client', L_BAG, '0 0 120 80', 'هاتلي حاجة', 'خضار أو دوا أو طلبات البيت، من مكان واحد أو لحد 5 أماكن في نفس الطلب', 'اطلب حاجة')}
+        ${svc('client', L_BOX, '0 0 120 80', 'وصّل حاجة', 'شنطة أو ورق أو أي حاجة تتشال على موتوسيكل، من عندك للمكان اللي تقوله', 'ابعت حاجة')}
+        ${svc('client', CAR_ART, '0 34 200 86', 'احجز عربية', 'زفة فرح أو مشوار خاص أو سفر لمحافظة تانية، وتحدد الميعاد اللي يناسبك', 'احجز عربية')}
+      </ul></div></section>
+    <section class="l-sec l-how"><div class="l-in"><h2>الطلب في 3 خطوات</h2>
+      <ol class="l-steps">
+        <li><h3>اكتب طلبك</h3><p>عاوز إيه، ومنين لفين. ولو في بالك سعر، اكتبه</p></li>
+        <li><h3>قارن العروض</h3><p>كل سواق بيبعت سعره، وتشوف مركبته وتقييمه قبل ما توافق</p></li>
+        <li><h3>تابع لحد ما يوصل</h3><p>بتشوف السواق وصل لفين، وتكلمه، وبعدها تقيّمه</p></li>
+      </ol></div></section>
+    <section class="l-sec"><div class="l-in l-trust"><h2>عارف مين جايلك</h2>
+      <dl>
+        <div><dt>السواقين متراجعين</dt><dd>كل سواق بيبعت صورته وبطاقته ورخصة مركبته، والإدارة بتراجعهم قبل ما يشتغل</dd></div>
+        <div><dt>رقمك مش لأي حد</dt><dd>السواق بيشوف رقمك بعد ما تختاره انت بس</dd></div>
+        <div><dt>السعر متفق عليه من الأول</dt><dd>نسبة وديها محسوبة في السعر اللي قدامك قبل ما توافق</dd></div>
+        <div><dt>الإدارة بترد عليك</dt><dd>أي شكوى أو اقتراح بتبعته من حسابك، والرد بيجيلك في نفس المكان</dd></div>
+      </dl></div></section>
+    <section class="l-drv" id="l-drv"><div class="l-in"><div><h2>عندك موتوسيكل أو عربية؟ اشتغل عليها</h2>
+        <p>انت اللي بتحدد سعرك وبتشتغل في الوقت اللي يناسبك. سجّل وابعت صور ورقك، والإدارة تراجعه وتفعّل حسابك</p>
+        <div class="l-cta"><button class="l-dark" data-pick="moto">سجّل بموتوسيكل</button><button class="l-line" data-pick="car">سجّل بعربية</button></div></div>
+      <svg viewBox="10 2 166 116" aria-hidden="true">${L_MOTO}</svg></div></section>
+    <section class="l-sec"><div class="l-in l-faq"><h2>أسئلة بتتسأل كتير</h2><div>
+      ${faq('بتشتغلوا فين؟', 'في مركز بني مزار، محافظة المنيا. وتقدر تحجز عربية لسفر لمحافظة تانية')}
+      ${faq('بدفع إزاي؟', 'كاش للسواق، أو تحويل فودافون كاش للسواق. ولو طالب حاجات تمنها كبير، السواق ممكن يحتاج تمنها مقدم قبل ما يشتريها')}
+      ${faq('مين بيحدد السعر؟', 'السواق بيبعت السعر اللي يناسبه، وانت بتختار من العروض. وتقدر تكتب السعر اللي في بالك وانت بتطلب')}
+      ${faq('لازم أنزّل تطبيق؟', 'لأ، وديها شغال من المتصفح. ولو عاوزه على شاشة موبايلك، دوس «نزّل التطبيق» فوق')}
+      ${faq('بسجّل إزاي؟', 'بإيميلك وكود بيوصلك عليه، أو بحساب جوجل. من غير باسورد جديد تحفظه')}
+      </div></div></section>
+    <footer class="l-foot"><div class="l-in"><div><img src="logo-head.png" alt="وديها" width="118" height="70"><p>توصيل ومشاوير في مركز بني مزار، المنيا</p></div>
+      <nav aria-label="روابط"><a href="${wa}" target="_blank" rel="noopener">كلّمنا واتساب</a><a href="privacy.html">سياسة الخصوصية</a><button data-act="have-acc">تسجيل الدخول</button></nav></div></footer>`;
 }
 function login() {
   const sv = S.auth === 'email' ? getSaved() : null;
-  if (S.auth === 'email' && !sv && !S.picked) return pickScreen();
   const pk = getPick();
   const chip = pk && S.auth === 'email' ? `<div class="pickchip"><span>داخل كـ <b>${PICKS[pk][0]} ${PICKS[pk][1]}</b></span><button class="back" data-act="repick">غيّر</button></div>` : '';
   const quick = sv ? `<div class="card push center"><b>أهلاً تاني${sv.name ? ' يا ' + esc(sv.name.split(' ')[0]) : ''} 👋</b><p class="sub" dir="ltr">${esc(sv.email)}</p>
     <button class="btn" data-act="quick-in">ادخل على طول</button><button class="back" data-act="forget" style="margin-top:8px">مش انت؟ ادخل بحساب تاني</button></div>` : '';
-  if (S.auth === 'email') return quick + chip + `<div class="card"><h2>${pk ? 'سجّل دخولك' : 'أهلاً بيك في وديها'}</h2><p class="sub">اكتب إيميلك وهنبعتلك كود تدخل بيه، من غير باسورد. أول مرة بس، وبعد كده هتفضل داخل على طول</p>
+  if (S.auth === 'email') return (sv ? '' : '<button class="back" data-act="land">→ رجوع للرئيسية</button>') + quick + chip + `<div class="card"><h2>${pk ? 'سجّل دخولك' : 'أهلاً بيك في وديها'}</h2><p class="sub">اكتب إيميلك وهنبعتلك كود تدخل بيه، من غير باسورد. أول مرة بس، وبعد كده هتفضل داخل على طول</p>
     <label for="email">الإيميل</label><input id="email" type="email" dir="ltr" autocomplete="email" value="${fv('email')}" placeholder="name@gmail.com">
     <button class="btn" data-act="send-code">ابعتلي كود الدخول</button>
     ${CFG.google ? `<div class="or"><span>أو</span></div><button class="btn google" data-act="google"><svg viewBox="0 0 48 48" width="22" height="22" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg> ادخل بحساب جوجل</button><p class="hint">لو جوجل طلب باسورد ومش فاكره، ارجع واستخدم كود الإيميل، هيوصلك على Gmail</p>` : ''}</div>`;
@@ -740,6 +818,15 @@ const wheel = (x, y, r) => `<g class="wh"><circle cx="${x}" cy="${y}" r="${r}" f
 const city = `<g class="far" fill="#14365a"><rect x="-40" y="96" width="50" height="70" rx="4"/><rect x="16" y="76" width="40" height="90" rx="4"/><rect x="62" y="104" width="56" height="62" rx="4"/><rect x="200" y="88" width="46" height="78" rx="4"/><rect x="252" y="110" width="60" height="56" rx="4"/><rect x="318" y="84" width="44" height="82" rx="4"/>
   <g fill="#ffd34d55"><rect x="24" y="88" width="6" height="6"/><rect x="40" y="88" width="6" height="6"/><rect x="24" y="104" width="6" height="6"/><rect x="210" y="100" width="6" height="6"/><rect x="226" y="116" width="6" height="6"/><rect x="330" y="96" width="6" height="6"/><rect x="72" y="116" width="6" height="6"/></g></g>`;
 const road = `<rect y="160" width="360" height="40" fill="#0b1f33"/><line class="dash" x1="-260" y1="180" x2="620" y2="180" stroke="#ffffff66" stroke-width="3" stroke-dasharray="24 24"/>`;
+const CAR_ART = `<g class="tilt"><ellipse cx="98" cy="114" rx="90" ry="5" fill="#00000066"/>
+      <path d="M10 88 Q12 70 34 68 L58 50 Q66 44 80 44 L128 44 Q140 44 150 54 L168 68 Q186 70 188 86 L188 96 Q188 100 182 100 L16 100 Q10 100 10 94 Z" fill="#f3f5f8"/>
+      <path d="M64 54 Q70 49 80 49 L100 49 L100 66 L56 66 Z" fill="#8fc1ff"/><path d="M106 49 L128 49 Q138 49 146 58 L154 66 L106 66 Z" fill="#8fc1ff"/>
+      <path d="M12 90 H188" stroke="#d1dae6" stroke-width="3"/>
+      <path class="rib" d="M168 72 Q140 62 118 72 Q96 82 70 70" stroke="#ff8fb1" stroke-width="4" fill="none" stroke-linecap="round"/>
+      <circle cx="118" cy="72" r="6" fill="#ff5c93"/><circle cx="111" cy="68" r="4" fill="#ff8fb1"/><circle cx="125" cy="68" r="4" fill="#ff8fb1"/>
+      <circle cx="86" cy="42" r="5" fill="#ff5c93"/><circle cx="96" cy="40" r="5" fill="#fff"/><circle cx="106" cy="42" r="5" fill="#ff8fb1"/>
+      <circle cx="184" cy="82" r="5" fill="#ffd34d"/><rect x="8" y="80" width="6" height="6" rx="2" fill="#e2580c"/>
+      ${wheel(48, 100, 16)}${wheel(152, 100, 16)}</g>`;
 const greet = () => { const h = new Date().getHours(), am = h >= 5 && h < 12; return (am ? 'صباح الخير' : 'مساء الخير') + ' يا ' + esc((S.me.name || '').split(' ')[0]) + (am ? ' ☀️' : ' 🌙'); };
 function hero(kind) {
   const on = S.me.online;
@@ -765,15 +852,7 @@ function hero(kind) {
       <g class="mv"><g transform="translate(118 60)">
       ${on ? '<circle class="ring" cx="98" cy="72" r="80" fill="none" stroke="#5fd197" stroke-width="3"/>' : ''}
       <polygon class="beam" points="188,80 330,52 330,118" fill="#ffd34d" opacity=".25"/>
-      <g class="tilt"><ellipse cx="98" cy="114" rx="90" ry="5" fill="#00000066"/>
-      <path d="M10 88 Q12 70 34 68 L58 50 Q66 44 80 44 L128 44 Q140 44 150 54 L168 68 Q186 70 188 86 L188 96 Q188 100 182 100 L16 100 Q10 100 10 94 Z" fill="#f3f5f8"/>
-      <path d="M64 54 Q70 49 80 49 L100 49 L100 66 L56 66 Z" fill="#8fc1ff"/><path d="M106 49 L128 49 Q138 49 146 58 L154 66 L106 66 Z" fill="#8fc1ff"/>
-      <path d="M12 90 H188" stroke="#d1dae6" stroke-width="3"/>
-      <path class="rib" d="M168 72 Q140 62 118 72 Q96 82 70 70" stroke="#ff8fb1" stroke-width="4" fill="none" stroke-linecap="round"/>
-      <circle cx="118" cy="72" r="6" fill="#ff5c93"/><circle cx="111" cy="68" r="4" fill="#ff8fb1"/><circle cx="125" cy="68" r="4" fill="#ff8fb1"/>
-      <circle cx="86" cy="42" r="5" fill="#ff5c93"/><circle cx="96" cy="40" r="5" fill="#fff"/><circle cx="106" cy="42" r="5" fill="#ff8fb1"/>
-      <circle cx="184" cy="82" r="5" fill="#ffd34d"/><rect x="8" y="80" width="6" height="6" rx="2" fill="#e2580c"/>
-      ${wheel(48, 100, 16)}${wheel(152, 100, 16)}</g></g></g>`;
+      ${CAR_ART}</g></g>`;
   } else {
     art = `<g fill="#14365a"><rect x="110" y="20" width="70" height="44" rx="6"/><rect x="200" y="30" width="56" height="40" rx="6"/><rect x="130" y="136" width="80" height="44" rx="6"/><rect x="228" y="100" width="44" height="34" rx="6"/><rect x="0" y="140" width="90" height="50" rx="6"/></g>
       <path d="M0 126 H360 M100 0 V200 M196 0 V200 M280 80 V200" stroke="#1d4670" stroke-width="12" fill="none"/>
@@ -1492,6 +1571,7 @@ async function act(a, d) {
     case 'forget': localStorage.removeItem(SAVED); break;
     case 'have-acc': S.picked = true; try { localStorage.removeItem(PICK); } catch (x) {} break;
     case 'repick': S.picked = false; break;
+    case 'land': return goHome();
     case 'logout': {
       await stopPush();
       const {data: {session}} = await sb.auth.getSession();
@@ -1777,6 +1857,9 @@ async function act(a, d) {
 document.addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return;
   const d = b.dataset;
+  if (d.ldemo) { S.demo = d.ldemo; S.demoO = null; return demoDraw(`[data-ldemo="${d.ldemo}"]`); }
+  if (d.loffer) { S.demoO = S.demoO === d.loffer ? null : d.loffer; return demoDraw(`[data-loffer="${d.loffer}"]`); }
+  if (d.lgo) { document.getElementById(d.lgo)?.scrollIntoView({behavior: RM.matches ? 'auto' : 'smooth'}); return; }
   if (d.go) { S.cView = d.go; render(); scrollTo(0, 0); return; }
   if (d.mode) { S.f.mode = d.mode; render(); return; }
   if (d.miss) { S.f.miss = d.miss; render(); return; }
@@ -1886,6 +1969,7 @@ start();
     const secs = app ? [...app.children].filter(e => !e.classList.contains('hero-wrap') && e.offsetHeight >= 80) : [];
     if (document.getElementById('splash') || !secs.length) { g.classList.remove('on'); return; }
     const vh = innerHeight, mid = vh * 0.4;
+    g.classList.toggle('sm', app.classList.contains('land'));
     let best = 0, bd = Infinity;
     secs.forEach((e, i) => { const r = e.getBoundingClientRect(); const d = r.top <= mid && r.bottom >= mid ? 0 : Math.min(Math.abs(r.top - mid), Math.abs(r.bottom - mid)); if (d < bd) { bd = d; best = i; } });
     const r = secs[best].getBoundingClientRect(), right = best % 2 === 0, s = g.offsetWidth || 30;
@@ -1894,13 +1978,16 @@ start();
     // بتقف قدام نص السيكشن، ولو السيكشن أطول من الشاشة بتقف في نص الجزء الظاهر منه
     const vTop = Math.max(r.top, top0), vBot = Math.min(r.bottom, vh - 70);
     const y = Math.max(top0, Math.min(vh - s - 70, (vTop + vBot) / 2 - s / 2));
-    const x = right ? r.right - s * 0.55 : r.left - s * 0.45;
+    // صفحة الزوار بعرض الشاشة كله، فالأيقونة بتقف جنب الكلام نفسه مش عند حافة السيكشن
+    const land = app.classList.contains('land'), edge = land ? 1 : 6, vw = document.documentElement.clientWidth;
+    const li = land && secs[best].querySelector('.l-in')?.getBoundingClientRect();
+    const x = li ? (right ? li.right - 20 : li.left + 20 - s) : right ? r.right - s * 0.55 : r.left - s * 0.45;
     const key = best + (right ? 'r' : 'l');
     if (key !== last) { g.classList.remove('hop'); void g.offsetWidth; g.classList.add('hop'); last = key; }
-    g.style.setProperty('--x', Math.round(Math.max(6, Math.min(innerWidth - s - 6, x))) + 'px');
+    g.style.setProperty('--x', Math.round(Math.max(edge, Math.min(vw - s - edge, x))) + 'px');
     g.style.setProperty('--y', Math.round(y) + 'px');
     // لون الأيقونة حسب اللي تحتها: فوق الغامق فاتحة، وفوق الفاتح غامقة (ومن غير ما تتقلب)
-    const cx = Math.max(6, Math.min(innerWidth - s - 6, x)) + s / 2, cy = y + s / 2;
+    const cx = Math.max(edge, Math.min(vw - s - edge, x)) + s / 2, cy = y + s / 2;
     // بنبص على 5 نقط تحت الأيقونة (النص والأطراف) وناخد متوسط إضاءة الخلفية، شاملة الألوان المتدرجة والشفافة
     const rgb = t => (t.match(/[\d.]+/g) || []).map(Number);
     const bgAt = (px, py) => {
