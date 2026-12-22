@@ -31,7 +31,7 @@ const dayRange = d => { const [y, m, dd] = d.split('-').map(Number); return [new
 const intl = p => { const d = String(p || '').replace(/\D/g, ''); return d.startsWith('0') ? '2' + d : d; };
 
 let tt;
-function toast(m) { const t = $('#toast'); t.textContent = m; t.hidden = false; clearTimeout(tt); tt = setTimeout(() => t.hidden = true, 4000); }
+function toast(m) { const t = $('#toast'); t.textContent = String(m).replace(/كلّم (إدارة وديها|الإدارة)/g, 'ابعت شكوى للإدارة'); t.hidden = false; clearTimeout(tt); tt = setTimeout(() => t.hidden = true, 4000); }
 // صوت واحد للتطبيق كله. المتصفح مابيسمحش بالصوت غير بعد أول لمسة، فبنفتحه معاها
 let actx;
 const audio = () => { try { actx = actx || new AudioContext(); if (actx.state === 'suspended') actx.resume(); } catch (e) {} return actx; };
@@ -466,7 +466,7 @@ addEventListener('resize', headH);
 // بيستخدم خدمة المتصفح نفسه. لو مش موجودة (أو الموقع مفتوح جوه فيسبوك) الزرار مابيظهرش
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition, MIC_SEEN = 'wadeeha-mic';
 // خانات الكلام بس. الفلوس والأرقام والأسامي لأ، علشان الغلطة فيها بتعمل مشكلة
-const MIC_IN = /^(s[ipa]\d|it\d|to|from|cfrom|cto|mnote|cnote|msg|fbtxt|fbr-.+|nsnote|cxwhy|nfw|rtw|pbw|rcmt)$/;
+const MIC_IN = /^(g[np]-.+|it\d|to|from|cfrom|cto|mnote|cnote|msg|fbtxt|fbr-.+|nsnote|cxwhy|nfw|rtw|pbw|rcmt)$/;
 const MIC_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="2.5" width="7" height="12" rx="3.5" fill="currentColor"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3.5M8.5 21.5h7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
 let micOff = !SR || /FBAN|FBAV|FB_IAB|Instagram|; wv\)/.test(navigator.userAgent), mic = null, micDone = '';
 function micTick() {
@@ -603,16 +603,19 @@ function myPage() {
 const FBK = {complaint: ['😟', 'شكوى'], idea: ['💡', 'اقتراح']};
 const fbWhen = t => new Date(t).toLocaleDateString('ar-EG-u-nu-latn', {day: 'numeric', month: 'short'}) + ' · ' + hm(t);
 async function loadFb() {
-  const sel = 'id,kind,body,reply,status,created_at,replied_at' + (S.me.role === 'admin' ? ',user_id,profiles(name,phone,role,vehicle_type)' : '');
-  const {data, error} = await sb.from('feedback').select(sel).order('created_at', {ascending: false}).limit(S.me.role === 'admin' ? 100 : 30);
-  if (error) throw error; S.fb = data || [];
+  const adm = S.me.role === 'admin';
+  const sel = 'id,kind,body,reply,status,created_at,replied_at' + (adm ? ',user_id,profiles(id,name,role,vehicle_type,blocked),requests(id,from_text,to_text,what,occasion,' + RDRV + ',' + RCLI + ')' : '');
+  const {data, error} = await sb.from('feedback').select(sel).order('created_at', {ascending: false}).limit(adm ? 100 : 30);
+  if (error) throw error;
+  if (adm) await addContacts((data || []).flatMap(x => [x.profiles, x.requests?.driver, x.requests?.client]));
+  S.fb = data || [];
 }
 function fbPage() {
   const k = S.f.fbk === 'idea' ? 'idea' : 'complaint', list = S.fb || [], len = val('fbtxt').length;
-  return `<button class="back" data-act="fb-close">→ رجوع لحسابي</button>
-  <div class="card"><h2 style="margin:0 0 4px">💬 شكاوى ومقترحات</h2><p class="sub" style="margin:0">اكتب اللي عندك، والإدارة هتقراه وترد عليك هنا</p>
+  return `<button class="back" data-act="fb-close">→ رجوع</button>
+  <div class="card"><h2 style="margin:0 0 4px">💬 شكاوى ومقترحات</h2><p class="sub" style="margin:0">الإدارة هتوصلها رسالتك ومعاها اسمك ورقمك، وهتكلّمك أو ترد عليك هنا</p>${S.fbReq ? `<p class="fbq">📦 بخصوص المشوار: <b>${esc(S.fbReq.t)}</b></p>` : ''}
     ${stp(1, 'عاوز تبعت إيه؟', `<div class="seg"><button data-fbk="complaint" aria-pressed="${k === 'complaint'}">😟 شكوى</button><button data-fbk="idea" aria-pressed="${k === 'idea'}">💡 اقتراح</button></div>`)}
-    ${stp(2, k === 'idea' ? 'إيه فكرتك؟' : 'إيه اللي حصل؟', `<textarea id="fbtxt" rows="5" maxlength="1000" placeholder="${k === 'idea' ? 'مثلاً: يا ريت يبقى فيه…' : 'احكي اللي حصل، ولو عن مشوار قول كان إمتى ومع مين'}">${esc(S.f.fbtxt || '')}</textarea><p class="hint" style="text-align:start;margin-top:4px"><span id="fbn">${len}</span> من 1000 حرف</p>`)}
+    ${stp(2, k === 'idea' ? 'إيه فكرتك؟' : 'إيه اللي حصل؟', `<textarea id="fbtxt" rows="5" maxlength="1000" placeholder="${k === 'idea' ? 'مثلاً: يا ريت يبقى فيه…' : S.fbReq ? 'احكي اللي حصل' : 'احكي اللي حصل، ولو عن مشوار قول كان إمتى ومع مين'}">${esc(S.f.fbtxt || '')}</textarea><p class="hint" style="text-align:start;margin-top:4px"><span id="fbn">${len}</span> من 1000 حرف</p>`)}
     <button class="btn" data-act="fb-send">ابعت للإدارة</button></div>
   <div class="sec">رسايلك اللي فاتت</div>
   ${list.length ? list.map(x => `<div class="card fbm"><div class="fbm-h"><span class="tag">${FBK[x.kind][0]} ${FBK[x.kind][1]}</span><small>${fbWhen(x.created_at)}</small></div>
@@ -622,14 +625,17 @@ function fbPage() {
 // تبويب الأدمن
 function fbTab() {
   const f = S.fbF === 'done' ? 'done' : 'new', all = S.fb || [], list = all.filter(x => x.status === f);
-  const who = p => p ? `${esc(p.name || '')} <span class="tag">${p.role === 'driver' ? (p.vehicle_type === 'car' ? '🚗 سواق عربية' : '🛵 سواق موتوسيكل') : '👤 عميل'}</span>${p.phone ? ` · <a href="tel:${esc(p.phone)}" dir="ltr">${esc(p.phone)}</a>` : ''}` : 'حساب اتمسح';
+  const who = p => p ? `<div class="fbw"><div class="av">${ini(p.name)}</div><div><b>${esc(p.name || '')}</b><small>${p.role === 'driver' ? (p.vehicle_type === 'car' ? '🚗 سواق عربية' : '🛵 سواق موتوسيكل') : '👤 عميل'}${p.blocked ? ' · <span class="tag bad">موقوف</span>' : ''}</small></div></div>
+    <div class="row fbc">${p.phone ? `<a class="btn sm" href="tel:${esc(p.phone)}">📞 <span dir="ltr">${esc(p.phone)}</span></a><a class="btn sm alt" href="https://wa.me/${intl(p.phone)}" target="_blank" rel="noopener">واتساب</a>` : '<span class="tag warn">مفيش رقم</span>'}<button class="btn sm alt" data-act="fb-who" data-id="${esc(p.id)}">بياناته</button></div>` : '<p class="sub">حساب اتمسح</p>';
+  const trip = x => { const r = x.requests; if (!r) return ''; const o = x.user_id === r.driver?.id ? r.client : r.driver;
+    return `<p class="fbq">📦 ${esc(r.what || r.occasion || 'مشوار')}<br><small>${esc(r.from_text)} ← ${esc(r.to_text)}</small>${o ? `<br>${o === r.client ? 'العميل' : 'السواق'}: <b>${esc(o.name)}</b>${o.phone ? ` · <a href="tel:${esc(o.phone)}" dir="ltr">${esc(o.phone)}</a>` : ''}` : ''}</p>`; };
   return `<div class="seg" style="margin-bottom:10px"><button data-fbf="new" aria-pressed="${f === 'new'}">جديدة (${all.filter(x => x.status === 'new').length})</button><button data-fbf="done" aria-pressed="${f === 'done'}">اتقفلت (${all.filter(x => x.status === 'done').length})</button></div>
   ${list.length ? list.map(x => `<div class="card fbm"><div class="fbm-h"><span class="tag ${x.kind === 'complaint' ? 'warn' : 'ok'}">${FBK[x.kind][0]} ${FBK[x.kind][1]}</span><small>${fbWhen(x.created_at)}</small></div>
-    <p style="margin:6px 0 0;font-size:var(--fs-sm)">${who(x.profiles)}</p>
-    <p class="fbm-b">${esc(x.body)}</p>
+    <p class="fbm-b">${esc(x.body)}</p>${trip(x)}
+    ${who(x.profiles)}
     ${x.reply ? `<div class="fbr"><b>ردّك</b><p>${esc(x.reply)}</p><small>${fbWhen(x.replied_at)}</small></div>` : ''}
     ${x.status === 'new' ? `<textarea id="fbr-${x.id}" rows="2" maxlength="1000" placeholder="اكتب ردك (هيظهر له في صفحة الشكاوى)">${esc(S.f['fbr-' + x.id] || '')}</textarea>
-    <div class="row" style="margin-top:8px"><button class="btn sm" data-act="fb-reply" data-id="${x.id}">ابعت الرد</button><button class="btn sm alt" data-act="fb-close-it" data-id="${x.id}">اقفلها من غير رد</button></div>` : ''}</div>`).join('') : `<div class="card empty">${f === 'new' ? 'مفيش رسايل جديدة 👌' : 'لسه مفيش رسايل اتقفلت'}</div>`}`;
+    <div class="row" style="margin-top:8px"><button class="btn sm" data-act="fb-reply" data-id="${x.id}">ابعت الرد</button><button class="btn sm alt" data-act="fb-close-it" data-id="${x.id}">خلصت، اقفلها</button></div>` : ''}</div>`).join('') : `<div class="card empty">${f === 'new' ? 'مفيش رسايل جديدة 👌' : 'لسه مفيش رسايل اتقفلت'}</div>`}`;
 }
 // ---------- إشعارات الموبايل ----------
 // S.push: on = شغالة، off = لسه، denied = اترفضت، ios = محتاج يتنزّل الأول، no = الموبايل مش بيدعمها
@@ -730,7 +736,7 @@ function lRate(k) {
     <small aria-live="polite">${n ? `قيّمت ${who} ${n} من 5` : 'جرّب، دوس على النجوم'}</small><p>${s}</p></div>`;
 }
 function landing() {
-  const wa = 'https://wa.me/' + intl(S.settings.vf_number || '01065823150'), sv = getSaved(), nm = sv?.name ? ' يا ' + esc(sv.name.split(' ')[0]) : '';
+  const sv = getSaved(), nm = sv?.name ? ' يا ' + esc(sv.name.split(' ')[0]) : '';
   const svc = (go, art, vb, t, s, cta) => `<li><svg viewBox="${vb}" aria-hidden="true">${art}</svg><div><h3>${t}</h3><p>${s}</p></div><button data-pick="${go}">${cta}</button></li>`;
   const faq = (q, a) => `<details><summary>${q}</summary><p>${a}</p></details>`;
   return `<section class="l-hero"><div class="l-in">
@@ -773,7 +779,7 @@ function landing() {
       ${faq('بسجّل إزاي؟', 'بإيميلك وكود بيوصلك عليه، أو بحساب جوجل. من غير باسورد جديد تحفظه')}
       </div></div></section>
     <footer class="l-foot"><div class="l-in"><div><img src="logo-head.png" alt="وديها" width="118" height="70"><p>توصيل ومشاوير في مركز بني مزار، المنيا</p></div>
-      <nav aria-label="روابط"><a href="${wa}" target="_blank" rel="noopener">كلّمنا واتساب</a><a href="privacy.html">سياسة الخصوصية</a><button data-act="have-acc">تسجيل الدخول</button></nav></div></footer>`;
+      <nav aria-label="روابط"><a href="privacy.html">سياسة الخصوصية</a><button data-act="have-acc">تسجيل الدخول</button></nav></div></footer>`;
 }
 function login() {
   const sv = S.auth === 'email' ? getSaved() : null;
@@ -894,7 +900,7 @@ function route(r) {
   const row = (k, v) => `<div><em>${k}</em><span>${v}</span></div>`;
   let h = '';
   if (Array.isArray(r.stops) && r.stops.length) {
-    h += r.stops.map((x, i) => `<div class="rstop"><div class="rs-h"><b>📍 ${r.stops.length > 1 ? (i + 1) + '. ' : ''}${esc(x.place)}</b><span>حوالي ${money(+x.cost || 0)}</span></div>${x.addr ? `<small>${esc(x.addr)}</small>` : ''}<p>${esc(x.items)}</p></div>`).join('');
+    h += r.stops.map((x, i) => stopView(x, r.stops.length > 1 ? i + 1 : 0)).join('');
     h += row('💰 الإجمالي', `حوالي ${money(r.item_cost)}${r.need_deposit ? ' · هيتدفع للسواق مقدم' : ''}`);
     if (r.if_missing) h += row('لو مش موجودة', MISS[r.if_missing] || '');
     h += `<div><em>🏠 إلى</em><b>${esc(r.to_text)}</b></div>`;
@@ -1110,7 +1116,7 @@ function heldCard(r) {
   const drv = S.me.role === 'driver', mine = r.dispute === 'stuck' || (r.dispute === 'not_received' ? !drv : drv), p = drv ? r.client : r.driver;
   const t = r.dispute === 'not_received' ? (drv ? 'العميل بيقول الطلب موصلوش' : 'بلّغت إن الطلب موصلكش') : r.dispute === 'not_paid' ? (drv ? 'بلّغت إنك ماستلمتش الفلوس' : 'السواق بيقول ماستلمش الفلوس') : 'المشوار ده محدش أكد إنه خلص';
   return `<div class="card bad-card"><b>🔎 ${t}</b><p class="sub">${esc(r.dispute_note || '')}<br>الإدارة بتراجع وهتقرر. المشوار ده مش هيتقفل لوحده، وتقدر ${drv ? 'تشتغل على طلبات تانية' : 'تطلب حاجة تانية'} عادي</p>
-    ${callLink(p?.phone, drv ? 'اتصل بالعميل' : 'اتصل بالسواق')}${adminWa('كلّم الإدارة واتساب')}${mine ? `<button class="btn" data-act="dispute-clear">${r.dispute === 'not_received' ? 'وصلني خلاص ✅' : r.dispute === 'not_paid' ? 'استلمت الفلوس ✅' : 'نكمّل المشوار'}</button>` : ''}</div>
+    ${callLink(p?.phone, drv ? 'اتصل بالعميل' : 'اتصل بالسواق')}${adminMsg('ابعت شكوى للإدارة', r)}${mine ? `<button class="btn" data-act="dispute-clear">${r.dispute === 'not_received' ? 'وصلني خلاص ✅' : r.dispute === 'not_paid' ? 'استلمت الفلوس ✅' : 'نكمّل المشوار'}</button>` : ''}</div>
     ${fold('ord', '📦', 'تفاصيل الطلب', route(r))}${fold('money', '💵', 'الحساب', hasGoods(r) ? billBox(r, drv) : `<p>${money(cTot(r.price, r))}</p>`)}${fold('msgs', '💬', 'الرسايل', msgBox(r) + `<ol class="tl">${updList(r)}</ol>`)}`;
 }
 function problemBox(q) {
@@ -1118,19 +1124,93 @@ function problemBox(q) {
   return `<details class="ns" data-fold="prob" ${(S.folds || {}).prob ? 'open' : ''}><summary>${drv ? '❌ ماستلمتش الفلوس' : '❌ الطلب موصلنيش'}</summary><p class="sub">المشوار هيقف، والإدارة هتراجع وتكلّمكم</p>
     <input id="pbw" maxlength="300" value="${fv('pbw')}" aria-label="حصل إيه؟" placeholder="${drv ? 'مثلاً: العميل قال هيدفع بعدين' : 'مثلاً: محدش جه لحد دلوقتي'}"><button class="btn bad" data-act="problem">بلّغ الإدارة</button></details>`;
 }
+// ---------- أقسام «هاتلي حاجة» ----------
+// t الاسم، the بالتعريف، any لو مكتبش محل، kg بالوزن، req لازم اسم المحل
+const CATS = {
+  rest: {ic: '🍽️', t: 'مطعم', the: 'المطعم', any: '', req: 1, ph: 'مثلاً: وجبة فراخ مشوية'},
+  hyper: {ic: '🛒', t: 'هايبر', the: 'الهايبر', any: 'أي هايبر قريب', ph: 'مثلاً: زيت كبير'},
+  veg: {ic: '🥬', t: 'خضار', the: 'محل الخضار', any: 'أي محل خضار قريب', kg: 1, ph: 'مثلاً: طماطم'},
+  fruit: {ic: '🍎', t: 'فاكهة', the: 'محل الفاكهة', any: 'أي محل فاكهة قريب', kg: 1, ph: 'مثلاً: موز'},
+  pharm: {ic: '💊', t: 'صيدلية', the: 'الصيدلية', any: 'أقرب صيدلية', ph: 'مثلاً: بنادول أزرق'},
+  meat: {ic: '🍗', t: 'لحوم وفراخ وأسماك', the: 'المحل', any: 'أي محل لحوم أو فراخ أو أسماك قريب', kg: 1, ph: 'مثلاً: صدور فراخ'},
+  beauty: {ic: '💄', t: 'مستحضرات واكسسوارات', the: 'المحل', any: 'أي محل مستحضرات قريب', ph: 'مثلاً: شامبو'},
+  clean: {ic: '🧴', t: 'منظفات', the: 'محل المنظفات', any: 'أي محل منظفات قريب', ph: 'مثلاً: مسحوق غسيل'},
+  roast: {ic: '🥜', t: 'محمصة', the: 'المحمصة', any: 'أي محمصة قريبة', kg: 1, ph: 'مثلاً: لب سوري'},
+  other: {ic: '🛍️', t: 'حاجة تانية', the: 'المحل', any: 'أي محل قريب', ph: 'اكتب عاوز إيه'}
+};
+// المفتاح: اسم القسم (ورقم لو اتكرر)، أو c0 و c1 لما بيغيّر أوردر شغال
+const gKey = k => /^c\d$/.test(k) ? chgBase(S.cur)[+k[1]]?.cat : k.replace(/\d+$/, '');
+const gCat = k => CATS[gKey(k)] || CATS.other;
+const gN = k => Math.min(20, Math.max(1, +S.f['gk-' + k] || 1));
+const gCnt = (n, kg) => kg ? n === 1 ? 'نوع واحد' : n === 2 ? 'نوعين' : n <= 10 ? n + ' أنواع' : n + ' نوع' : n === 1 ? 'صنف واحد' : n === 2 ? 'صنفين' : n <= 10 ? n + ' أصناف' : n + ' صنف';
+function kgTxt(q) {
+  const w = Math.trunc(q), f = r3(q - w), n = {0.125: 'ثمن', 0.25: 'ربع', 0.5: 'نص'}[f];
+  return f === 0.75 ? (w ? w + 1 + ' ' : '') + 'كيلو إلا ربع' : f && !n ? r3(q) + ' كيلو' : !w ? n + ' كيلو' : (w === 1 ? 'كيلو' : w + ' كيلو') + (n ? ' و' + n : '');
+}
+const r3 = n => Math.round(n * 1000) / 1000;
+const gQ = v => { v = String(v ?? ''); return {u: v[0] === 'k' ? 'kg' : 'pc', q: r3(+v.replace(/^[kp]/, '') || 0)}; };
+const gItem = x => (x.u === 'kg' ? kgTxt(x.q) + ' ' : x.q > 1 ? x.q + ' × ' : '') + x.n;
+// بيقرا القسم من الخانات ويحسبه. الصف الفاضي بيتساب
+function gRead(k) {
+  const c = gCat(k), rows = Array.from({length: gN(k)}, (_, j) => { const n = String(S.f[`gn-${k}-${j}`] || '').trim(), {u, q} = gQ(S.f[`gq-${k}-${j}`] ?? (c.kg ? 'k1' : 'p1')), p = r2(+S.f[`gc-${k}-${j}`] || 0); return {j, n, u, q, p, t: p > 0 && q > 0 ? r2(p * q) : 0}; });
+  const l = rows.filter(x => x.n), miss = l.some(x => !(x.p > 0)), est = miss ? r2(+S.f['ge-' + k] || 0) : 0;
+  const bad = rows.find(x => !x.n && x.p > 0) ? 'اكتب اسم الصنف اللي كتبت سعره' : !l.length ? 'اكتب أول حاجة عاوزها' : l.find(x => x.n.length < 2) ? 'اكتب اسم الصنف كامل'
+    : l.find(x => !(x.q > 0) || (x.u === 'pc' && (x.q % 1 || x.q > 999))) ? 'راجع العدد' : l.find(x => x.p < 0 || x.p > 50000) ? 'راجع السعر' : miss && !(est > 0) ? 'اكتب تمن الحاجات اللي من غير سعر تقريباً' : '';
+  const total = r2(sum(l, x => x.t) + Math.max(0, est));
+  return {rows, l, miss, est, total, kg: r3(sum(l.filter(x => x.u === 'kg'), x => x.q)), bad: bad || (total > 50000 ? 'التمن كبير أوي، راجعه' : '')};
+}
+const gPlace = k => val('gp-' + k) || gCat(k).any;
+function gStop(k) {
+  const g = gRead(k);
+  return {place: gPlace(k), addr: '', items: g.l.map(gItem).join('، '), cost: g.total, cat: CATS[gKey(k)] ? gKey(k) : 'other', list: g.l.map(x => ({n: x.n, q: x.q, u: x.u, ...(x.p > 0 ? {p: x.p} : {})})), ...(g.miss ? {est: g.est} : {})};
+}
+// يحط قسم محفوظ في الخانات
+function gLoad(k, x) {
+  const l = Array.isArray(x.list) && x.list.length ? x.list : [{n: x.items || '', q: 1, u: 'pc', p: x.cost}];
+  S.f['gk-' + k] = l.length;
+  l.forEach((i, j) => { S.f[`gn-${k}-${j}`] = i.n; S.f[`gq-${k}-${j}`] = (i.u === 'kg' ? 'k' : 'p') + i.q; if (i.p) S.f[`gc-${k}-${j}`] = String(i.p); });
+  if (x.est) S.f['ge-' + k] = String(x.est);
+}
+const gClear = re => Object.keys(S.f).forEach(k => { if (re.test(k)) delete S.f[k]; });
+const KGS = [.125, .25, .5, .75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 3.5, 4, 4.5, 5, 6, 7, 8, 9, 10, 12, 15, 20];
+const pcTxt = n => n === 1 ? 'واحدة' : n === 2 ? '2 حبة' : n + ' حبات';
+function gEdit(k) {
+  const c = gCat(k), g = gRead(k), n = g.rows.length, w = c.kg ? 'نوع' : 'صنف';
+  return g.rows.map(x => { const id = k + '-' + x.j, a = `data-gk="${k}" data-gj="${x.j}"`;
+    const price = `<div><label for="gc-${id}" id="gl-${id}">${x.u === 'kg' ? 'سعر الكيلو' : 'سعر الواحدة'}</label><input id="gc-${id}" ${a} type="number" inputmode="decimal" min="0" step="0.5" value="${fv('gc-' + id)}" placeholder="بالجنيه"></div>`;
+    const qty = c.kg ? `<div><label for="gq-${id}">الوزن أو العدد</label><select id="gq-${id}" ${a}><optgroup label="بالوزن">${[...new Set([...KGS, ...(x.u === 'kg' ? [x.q] : [])])].sort((p, q) => p - q).map(v => `<option value="k${v}" ${x.u === 'kg' && v === x.q ? 'selected' : ''}>${kgTxt(v)}</option>`).join('')}</optgroup><optgroup label="بالعدد">${[...new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, ...(x.u === 'pc' ? [x.q] : [])])].map(v => `<option value="p${v}" ${x.u === 'pc' && v === x.q ? 'selected' : ''}>${pcTxt(v)}</option>`).join('')}</optgroup></select></div>`
+      : `<div><label for="gq-${id}">العدد</label><div class="stpr"><button type="button" data-gq="-1" data-k="${k}" data-j="${x.j}" aria-label="قلّل">−</button><input id="gq-${id}" ${a} type="number" inputmode="numeric" min="1" value="${x.q || ''}"><button type="button" data-gq="1" data-k="${k}" data-j="${x.j}" aria-label="زوّد">+</button></div></div>`;
+    return `<div class="gi"><div class="gi-h"><label for="gn-${id}">${w} ${x.j + 1}</label><b id="gt-${id}">${x.t ? money(x.t) : ''}</b>${n > 1 ? `<button type="button" class="x" data-gdel="${x.j}" data-k="${k}" aria-label="امسح ${w} ${x.j + 1}">✕</button>` : ''}</div>
+      <input id="gn-${id}" ${a} maxlength="80" value="${fv('gn-' + id)}" placeholder="${x.j ? w + ' تاني' : c.ph}"><div class="gi-g">${c.kg ? qty + price : price + qty}</div></div>`; }).join('')
+    + (n < 20 ? `<button type="button" class="add" data-gadd="${k}">+ ${w} تاني</button>` : '')
+    + `<div class="gest" id="gx-${k}" ${g.miss ? '' : 'hidden'}><label for="ge-${k}">كتبت حاجات من غير سعر. تمنها كلها كام تقريباً؟</label><input id="ge-${k}" data-gk="${k}" type="number" inputmode="decimal" min="1" value="${fv('ge-' + k)}" placeholder="بالجنيه"></div><div class="gsum" id="gs-${k}">${gSum(k, g)}</div>`;
+}
+const gSum = (k, g) => { const c = gCat(k); return `<span>إجمالي ${CATS[gKey(k)] && gKey(k) !== 'other' ? c.t : 'الحاجات'}${g.l.length ? `<small>${gCnt(g.l.length, c.kg)}${g.kg ? ' · ' + kgTxt(g.kg) : ''}</small>` : ''}</span><b>${money(g.total)}</b>`; };
+// وهو بيكتب: الأرقام بتتحسب من غير ما الصفحة تتعاد
+function gSync(k) {
+  const g = gRead(k), el = i => document.getElementById(i);
+  g.rows.forEach(x => { const t = el(`gt-${k}-${x.j}`), l = el(`gl-${k}-${x.j}`); if (t) t.textContent = x.t ? money(x.t) : ''; if (l) l.textContent = x.u === 'kg' ? 'سعر الكيلو' : 'سعر الواحدة'; });
+  if (el('gx-' + k)) el('gx-' + k).hidden = !g.miss; if (el('gs-' + k)) el('gs-' + k).innerHTML = gSum(k, g);
+  if (/^c\d$/.test(k) && el('chgb') && S.cur) el('chgb').innerHTML = chgBill(S.cur, sum(chgRows(S.cur), x => x.cost));
+}
+// عرض المكان بأصنافه: للعميل في المراجعة، وللسواق في الطلب
+const stopName = x => { const c = CATS[x.cat]; return !c ? '📍 ' + esc(x.place) : `${c.ic} ${x.place === c.any || x.cat === 'other' ? '' : c.t + ': '}${esc(x.place)}`; };
+function stopView(x, no, btn) {
+  const l = Array.isArray(x.list) && x.list.length ? x.list : null;
+  return `<div class="rstop"><div class="rs-h"><b>${no ? no + '. ' : ''}${stopName(x)}</b>${btn || `<span>حوالي ${money(+x.cost || 0)}</span>`}</div>${x.addr ? `<small>${esc(x.addr)}</small>` : ''}${l ? `<ul class="gl">${l.map(i => `<li><span>${esc(i.n)}</span><small>${i.u === 'kg' ? kgTxt(+i.q) : 'العدد ' + (+i.q)}${i.p ? ` × ${money(i.p)}` : ''}</small><b>${i.p ? money(i.p * i.q) : '<small>من غير سعر</small>'}</b></li>`).join('')}</ul>${x.est ? `<p class="hint">تمن الحاجات اللي من غير سعر: حوالي ${money(x.est)}</p>` : ''}` : `<p>${esc(x.items)}</p>`}</div>`;
+}
+const catsOn = () => Array.isArray(S.f.cats) ? S.f.cats : [];
 function wizSteps() {
   const f = S.f, k = S.cView === 'moto' ? 'bring' : S.cView, st = [];
   const chips = (id, list) => list.length ? `<div class="qs">${list.map(v => `<button data-fill="${id}" data-v="${esc(v)}">${esc(v)}</button>`).join('')}</div>` : '';
   const past = [...new Set((S.history || []).filter(h => h.kind !== 'car').map(h => h.to_text).filter(Boolean))].slice(0, 3);
-  const L = (S.settings.new_client_limit ?? 150);
   if (k === 'bring') {
-    const n = rowsN('nst');
-    for (let i = 0; i < n; i++) {
-      const no = n > 1 ? ` (مكان ${i + 1})` : '';
-      st.push({t: `عاوز تجيب إيه؟${no}`, b: `<textarea id="si${i}" rows="4" maxlength="300" placeholder="مثلاً: 2 كيلو فراخ وكيلو كبدة" aria-label="الطلبات">${fv('si' + i)}</textarea>`, c: () => val('si' + i).length < 2 && 'اكتب عاوز إيه الأول'});
-      st.push({t: `نجيبه منين؟${no}`, b: `<input id="sp${i}" maxlength="80" value="${fv('sp' + i)}" placeholder="اسم المحل" aria-label="اسم المحل">${chips('sp' + i, ['أي محل قريب', 'السوق'])}<label for="sa${i}">عنوانه، لو تعرفه</label><input id="sa${i}" maxlength="120" value="${fv('sa' + i)}" placeholder="مثلاً: جنب الجامع الكبير">`, c: () => val('sp' + i).length < 2 && 'اكتب اسم المحل، أو دوس «أي محل قريب»'});
-      st.push({t: `تمنه كام تقريباً؟${no}`, h: `مش لازم بالظبط، هتدفع اللي في الفاتورة. لو أكتر من ${money(L)} هتحوّل للسواق مقدم الأول`, b: `<input id="sc${i}" type="number" inputmode="numeric" min="1" value="${fv('sc' + i)}" placeholder="بالجنيه" aria-label="التمن بالجنيه">${chips('sc' + i, ['50', '100', '150', '200'])}${i === n - 1 && n < 5 ? '<button class="add" data-act="w-stop">➕ محتاج حاجة من مكان تاني</button>' : ''}`, c: () => { const v = Math.round(+val('sc' + i)); return !(v > 0) ? 'اكتب تمن تقريبي' : v > 50000 && 'التمن كبير أوي، راجعه'; }});
-    }
+    const on = catsOn();
+    st.push({t: 'عاوز تجيب منين؟', h: 'اختار مكان أو أكتر، لحد 5 أماكن', b: `<div class="gcats">${Object.entries(CATS).map(([k, c]) => { const at = on.some(x => gKey(x) === k); return `<button type="button" data-gcat="${k}" aria-pressed="${at}"><span aria-hidden="true">${c.ic}</span><b>${c.t}</b></button>`; }).join('')}</div>`, c: () => !on.length && 'اختار مكان واحد على الأقل'});
+    on.forEach((k, i) => { const c = gCat(k);
+      st.push({t: `${c.ic} ${c.t}${on.length > 1 ? ` <small>(${i + 1} من ${on.length})</small>` : ''}`, h: i ? '' : 'اكتب السعر تقريباً، وهتدفع اللي في الفاتورة. لو مش عارف سعر حاجة سيبه فاضي',
+        b: `<label for="gp-${k}">${c.req ? `اسم ${c.the}` : `عاوز ${c.the === 'المحل' ? 'محل معين' : c.the + ' باسم معين'}؟ <small>(اختياري)</small>`}</label><input id="gp-${k}" maxlength="80" value="${fv('gp-' + k)}" placeholder="${c.any || 'الاسم ومكانه لو تعرفه'}">${gEdit(k)}`,
+        c: () => c.req && val('gp-' + k).length < 2 ? `اكتب اسم ${c.the}` : val('gp-' + k).length === 1 ? 'اكتب اسم المحل كامل' : gRead(k).bad}); });
     st.push({t: 'نوصّله فين؟', b: `<input id="to" maxlength="200" value="${fv('to')}" placeholder="العنوان، ومكان معروف جنبك" aria-label="عنوان التوصيل">${chips('to', past)}`, c: () => val('to').length < 2 && 'اكتب العنوان'});
   } else if (k === 'send') {
     const n = rowsN('nit'), when = f.when || 'now', now = new Date();
@@ -1155,9 +1235,9 @@ function wizEnd(k) {
   const f = S.f, row = (l, v, i) => `<div class="rv"><small>${l}</small><b>${esc(v)}</b><button data-wgo="${i}" aria-label="غيّر ${l}">غيّر</button></div>`;
   let h = '', pay = k === 'car' ? 'cpay2' : 'cpay', note = k === 'car' ? 'cnote' : 'mnote', pid = k === 'car' ? 'cprice' : 'mprice';
   if (k === 'bring') {
-    const n = rowsN('nst');
-    for (let i = 0; i < n; i++) h += row('الطلب', val('si' + i), i * 3) + row('منين', val('sp' + i) + (val('sa' + i) ? '، ' + val('sa' + i) : ''), i * 3 + 1) + row('التمن تقريباً', money(+val('sc' + i) || 0), i * 3 + 2) + (n > 1 ? `<button class="back" data-rdel="nst" data-i="${i}">✕ شيل المكان ده</button>` : '');
-    h += row('هيوصل فين', val('to'), n * 3);
+    const on = catsOn(), l = on.map(gStop), T = Math.round(sum(l, x => x.cost)), L = +(S.settings.new_client_limit ?? 150);
+    h = l.map((x, i) => stopView(x, l.length > 1 ? i + 1 : 0, `<button data-wgo="${i + 1}" aria-label="غيّر ${gCat(on[i]).t}">غيّر</button>`) + `<div class="gsum">${gSum(on[i], gRead(on[i]))}</div>`).join('')
+      + `<button class="add" data-wgo="0">+ مكان تاني</button><div class="bill"><div class="due"><span>إجمالي الطلبات <small>(من غير التوصيل)</small></span><b>${money(T)}</b></div></div>${T > L ? `<p class="hint" style="text-align:start">لأنه أكتر من ${money(L)}، هتحوّل للسواق مقدم قبل ما يشتري</p>` : ''}` + row('هيوصل فين', val('to'), on.length + 1);
   } else if (k === 'send') {
     h = row('هتبعت', Array.from({length: rowsN('nit')}, (_, i) => val('it' + i)).filter(Boolean).join('، '), 0) + row('الحجم', (SIZE[f.size] || [''])[0] + (f.frag ? '، قابلة للكسر' : ''), 1) + row('من', val('from'), 2) + row('إلى', `${val('to')}، ${val('rcv')}`, 3) + row('إمتى', f.when === 'later' ? new Date(val('pat')).toLocaleString('ar-EG-u-nu-latn', {weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit'}) : 'دلوقتي', 4) + row('هيدفع', f.payer === 'receiver' ? 'اللي هيستلم' : 'أنا', 5);
   } else h = row('الحجز', f.occ || 'زفة فرح', 0) + row('الميعاد', `${dayName(val('cdate') || dstr(new Date()))}، ${t12(val('ctime') || '19:00')}`, 1) + row('من', val('cfrom'), 2) + row('إلى', val('cto'), 3) + row('كام عربية', String(+f.ccount || 1), 4);
@@ -1251,15 +1331,15 @@ function ordersPage() {
 function orderAgain(r) {
   const busy = motoBusy(); if (busy && r.kind !== 'car' && r.mode !== 'send') return toast('عندك طلب شغال، استنى لما يخلص أو الغيه الأول');
   const f = S.f, put = o => Object.entries(o).forEach(([k, v]) => { if (v != null && v !== '') f[k] = String(v); });
-  Object.keys(f).forEach(k => { if (/^(s[paic]\d|it\d|nst|nit|from|to|rcv|rph|payer|pat|mprice|mnote|size|frag|when|miss|w|wret|cfrom|cto|cnote|cprice|ccount|cdate|ctime|occ)$/.test(k)) delete f[k]; });
+  Object.keys(f).forEach(k => { if (/^(s[paic]\d|it\d|nst|nit|from|to|rcv|rph|payer|pat|mprice|mnote|size|frag|when|miss|w|wret|cfrom|cto|cnote|cprice|ccount|cdate|ctime|occ|cats|g[a-z]-.+)$/.test(k)) delete f[k]; });
   if (r.kind === 'car') { put({occ: r.occasion, cfrom: r.from_text, cto: r.to_text, cnote: r.note}); f.w = 1; f.wret = 1; S.cView = 'car'; }
   else if (r.mode === 'send') {
     const it = (Array.isArray(r.items) && r.items.length ? r.items : [r.what]).slice(0, 5); f.nit = it.length; it.forEach((x, i) => put({['it' + i]: x}));
     put({size: r.size, from: r.from_text, to: r.to_text, rcv: r.receiver, payer: r.payer, mnote: r.note}); if (r.fragile) f.frag = true;
     f.w = f.size ? 3 : 1; if (busy) f.when = 'later'; else if (f.size) f.wret = 1; S.cView = 'send';
   } else {
-    const st = Array.isArray(r.stops) && r.stops.length ? r.stops : [{place: r.from_text, items: r.what, cost: r.item_cost}]; f.nst = st.length;
-    st.forEach((x, i) => put({['sp' + i]: x.place, ['sa' + i]: x.addr, ['si' + i]: x.items, ['sc' + i]: x.cost}));
+    const st = Array.isArray(r.stops) && r.stops.length ? r.stops : [{place: r.from_text, items: r.what, cost: r.item_cost}]; f.cats = [];
+    st.forEach(x => { const b = CATS[x.cat] ? x.cat : 'other'; let k = b, i = 2; while (f.cats.includes(k)) k = b + i++; f.cats.push(k); if (x.place !== CATS[b].any) f['gp-' + k] = [x.place, x.addr].filter(Boolean).join('، ').slice(0, 80); gLoad(k, x); });
     put({to: r.to_text, miss: r.if_missing, mnote: r.note}); S.cView = 'bring'; f.w = wizSteps().length - 1;
   }
   S.dTab = 'jobs'; S.sel = 'home'; S.cur = null; render(); scrollTo(0, 0);
@@ -1280,8 +1360,8 @@ function offersList(r) {
 function client() {
   if (S.dTab === 'orders') return ordersPage();
   const r = S.cur, top = r ? '' : ((S.owes || []).some(o => o.id === S.lastCx?.id) ? '' : cxCard()) + oweCli() + clientRefunds() + backCards();
-  if (!r && S.me.blocked) return top + tripStrip() + `<div class="card center"><h2>حسابك موقوف مؤقتاً</h2><p class="sub">عليك إنذارين، إما لأنك مردّتش على السواق أو لغيت مشاوير كتير بعد الاتفاق. علشان تقدر تطلب تاني كلّم إدارة وديها</p>
-    <a class="btn" href="https://wa.me/${intl(S.settings.vf_number)}" target="_blank" rel="noopener">كلّم الإدارة واتساب</a></div>`;
+  if (!r && S.me.blocked) return top + tripStrip() + `<div class="card center"><h2>حسابك موقوف مؤقتاً</h2><p class="sub">عليك إنذارين، إما لأنك مردّتش على السواق أو لغيت مشاوير كتير بعد الاتفاق. علشان تقدر تطلب تاني ابعت شكوى للإدارة وهتكلّمك</p>
+    ${adminMsg('ابعت شكوى للإدارة')}</div>`;
   const warn = S.me.strikes > 0 && !S.me.blocked ? `<div class="card push"><b>⚠️ خد بالك</b><p class="sub" style="margin-bottom:0">عليك إنذار، إما لأنك مردّتش على سواق أو لغيت مشاوير كتير بعد الاتفاق. إنذار كمان وحسابك هيتوقف</p></div>` : '';
   if (!r && oweStop()) return `<div class="hgreet"><b>${greet()}</b></div>` + top + tripStrip();
   if (!r) return clientHome(top + warn + (S.toRate ? rateCard(S.toRate, 'السواق ' + (S.toRate.driver?.name || '')) : ''));
@@ -1351,12 +1431,11 @@ function clientTrip(r) {
     ${more}${r.chg_status === 'wait' ? '' : changeBox(r)}${cancelBox(r)}`;
 }
 // طلب الموتوسيكل: «هاتلي حاجة» بالأماكن، و«وصّل حاجة» بالحاجات، كل واحدة في خانة ولحد 5
-const ROWS = {nst: ['sp', 'sa', 'si', 'sc'], nit: ['it']};
+const ROWS = {nit: ['it']};
 const rowsN = k => Math.min(5, Math.max(1, +S.f[k] || 1));
 const SIZE = {small: ['صغيرة', 'تتشال في الإيد'], medium: ['وسط', 'زي شنطة'], large: ['كبيرة', 'محتاجة تتربط']};
 const MISS = {call: 'كلّمني الأول', alt: 'هات بديل قريب منها', skip: 'متجيبهاش'};
 const localDT = d => new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-const stopsSum = () => { let t = 0; for (let i = 0; i < rowsN('nst'); i++) t += Math.max(0, +S.f['sc' + i] || 0); return t; };
 const xBtn = (k, i, l) => `<button class="x" data-rdel="${k}" data-i="${i}" aria-label="${l}">✕</button>`;
 // تمن الحاجات أكتر من الحد: العميل يحوّله للسواق محفظة إلكترونية قبل ما يشتري، والسواق يأكد إنه وصله
 // العميل براحته: يحوّل نص تمن الحاجات + التوصيل، أو الحساب كله. والباقي كاش عند الاستلام
@@ -1416,7 +1495,7 @@ const backCards = drv => (S.backs || []).map(r => backBox(r, drv)).join('');
 // السواق: يكتب التمن الفعلي ويصوّر الفاتورة، ولو التمن عالي يسأل العميل الأول
 function buyBox(q) {
   const cap = buyCap(q), over = (+S.f.btot || 0) > cap;
-  const miss = `<details class="ns" data-fold="nf" ${(S.folds || {}).nf ? 'open' : ''}><summary>في حاجة مش موجودة؟</summary><input id="nfw" maxlength="200" value="${fv('nfw')}" placeholder="مثلاً: الكبدة" aria-label="إيه اللي مش موجود؟"><button class="btn alt" data-act="item-missing">اسأل العميل</button></details>`;
+  const miss = `<details class="ns" data-fold="nf" ${(S.folds || {}).nf ? 'open' : ''}><summary>في حاجة مش موجودة؟</summary><input id="nfw" maxlength="200" value="${fv('nfw')}" placeholder="مثلاً: الكبدة" aria-label="إيه اللي مش موجود؟">${(() => { const g = (q.stops || []).flatMap(x => (x.list || []).map(i => i.n)).filter(n => n.length <= 40).slice(0, 12); return g.length ? `<div class="qs">${g.map(n => `<button data-fill="nfw" data-v="${esc(n)}">${esc(n)}</button>`).join('')}</div>` : ''; })()}<button class="btn alt" data-act="item-missing">اسأل العميل</button></details>`;
   const call = q.client?.phone ? callLink(q.client.phone, 'العميل مردّش، اتصل بيه') : '';
   if (q.buy_ask_status === 'wait') return `<div class="card push" style="margin:12px 0"><b>⏳ مستنيين العميل يوافق على ${money(q.buy_ask)}</b><p class="sub">ماتشتريش غير لما يرد. لو ماردّش 5 دقايق رقمه هيظهرلك، وتقدر تلغي من غير ما يتحسب عليك</p>${call}
     <details class="ns" data-fold="fixp" ${(S.folds || {}).fixp ? 'open' : ''}><summary>كتبت التمن غلط؟</summary><input id="btot" type="number" inputmode="decimal" min="1" step="0.5" data-cap="0" value="${fv('btot')}" aria-label="التمن الصح" placeholder="التمن الصح"><button class="btn alt" data-act="buy-ask">صلّح التمن</button></details></div>`;
@@ -1430,8 +1509,12 @@ function buyBox(q) {
 // العميل يغيّر الحاجات قبل ما السواق يشتري. المكان والتوصيل زي ما هما
 const canChg = r => r.status === 'accepted' && r.kind === 'moto' && (r.mode || 'bring') === 'bring' && r.stage === 1 && !r.dispute && (r.dep_amount == null || r.deposit_ok);
 const chgBase = r => Array.isArray(r.stops) && r.stops.length ? r.stops : [{place: r.from_text, addr: '', items: r.what || '', cost: +r.item_cost || 0}];
-const chgRows = r => chgBase(r).map((x, i) => ({i, place: x.place, addr: x.addr || '', items: String(S.f['chi' + i] ?? x.items).trim(), cost: Math.round(+(S.f['chc' + i] ?? x.cost) || 0)})).filter(x => !S.f['chx' + x.i]);
-const chgClear = () => Object.keys(S.f).forEach(k => { if (/^ch[icx]\d$/.test(k)) delete S.f[k]; });
+// أول ما يفتح التعديل الأصناف القديمة بتتحط في الخانات
+function chgSeed(r) {
+  chgBase(r).forEach((x, i) => { const k = 'c' + i, tag = r.id + '|' + (r.chg_at || ''); if (!x.list || S.f['gz-' + k] === tag) return; gClear(new RegExp('^g[a-z]-' + k + '(-|$)')); gLoad(k, x); S.f['gz-' + k] = tag; });
+}
+const chgRows = r => (chgSeed(r), chgBase(r)).map((x, i) => x.list ? {...gStop('c' + i), i, place: x.place, addr: x.addr || ''} : ({i, place: x.place, addr: x.addr || '', items: String(S.f['chi' + i] ?? x.items).trim(), cost: Math.round(+(S.f['chc' + i] ?? x.cost) || 0)})).filter(x => !S.f['chx' + x.i]);
+const chgClear = () => Object.keys(S.f).forEach(k => { if (/^ch[icx]\d$|^g[a-z]-c\d/.test(k)) delete S.f[k]; });
 // الحساب بعد التعديل: كام الإجمالي، وفاضل عليه كام أو ليه كام
 function chgBill(r, n) {
   const D = depDel(r), T = r2(n + D), lim = +(S.settings.new_client_limit ?? 150), left = r2(T - (r.deposit_ok ? +r.dep_amount : 0)), row = (l, v, c) => `<div${c ? ` class="${c}"` : ''}><span>${l}</span><b>${v}</b></div>`;
@@ -1443,13 +1526,13 @@ function changeBox(r) {
   const l = chgRows(r), many = chgBase(r).length > 1;
   return `<details class="ns inc" id="chg" data-fold="chg" ${(S.folds || {}).chg ? 'open' : ''}><summary>✏️ عاوز تغيّر الأوردر؟</summary>${r.chg_status === 'no' ? '<p class="tag warn">السواق كان اشترى خلاص، فآخر تعديل مانفعش</p>' : ''}
     <p class="sub">غيّر الحاجات أو قلّلها، والحساب هيتعدّل. المكان والتوصيل زي ما هما</p>
-    ${l.map(x => `<div class="chgr">${many ? `<b>📍 ${esc(x.place)}</b>` : ''}<label for="chi${x.i}">الحاجات</label><textarea id="chi${x.i}" maxlength="300" rows="2">${esc(S.f['chi' + x.i] ?? x.items)}</textarea><label for="chc${x.i}">تمنها تقريباً</label><input id="chc${x.i}" data-chg="1" type="number" inputmode="decimal" min="1" value="${esc(S.f['chc' + x.i] ?? x.cost)}">${l.length > 1 ? `<button class="back" data-act="chg-del" data-i="${x.i}">✕ شيل المكان ده</button>` : ''}</div>`).join('')}
+    ${l.map(x => x.list ? `<div class="chgr"><b>${stopName(x)}</b>${gEdit('c' + x.i)}${l.length > 1 ? `<button class="back" data-act="chg-del" data-i="${x.i}">✕ شيل المكان ده</button>` : ''}</div>` : `<div class="chgr">${many ? `<b>📍 ${esc(x.place)}</b>` : ''}<label for="chi${x.i}">الحاجات</label><textarea id="chi${x.i}" maxlength="300" rows="2">${esc(S.f['chi' + x.i] ?? x.items)}</textarea><label for="chc${x.i}">تمنها تقريباً</label><input id="chc${x.i}" data-chg="1" type="number" inputmode="decimal" min="1" value="${esc(S.f['chc' + x.i] ?? x.cost)}">${l.length > 1 ? `<button class="back" data-act="chg-del" data-i="${x.i}">✕ شيل المكان ده</button>` : ''}</div>`).join('')}
     <div class="bill" id="chgb">${chgBill(r, sum(l, x => x.cost))}</div><button class="btn" data-act="chg-send">ابعت التعديل للسواق</button>${Object.keys(S.f).some(k => /^chx\d$/.test(k)) ? '<button class="back" data-act="chg-reset">رجّع الأوردر زي ما كان</button>' : ''}</details>`;
 }
 // السواق: العميل غيّر الأوردر
 function chgCard(q) {
   const c = q.chg || {}, l = c.stops || [];
-  return `<div class="card push" style="margin:12px 0"><b>✏️ العميل غيّر الأوردر</b><p class="sub">ماتشتريش القديم. ده المطلوب دلوقتي:</p>${l.map(x => `<div class="rstop"><div class="rs-h"><b>📍 ${esc(x.place)}</b><span>حوالي ${money(+x.cost || 0)}</span></div><p>${esc(x.items)}</p></div>`).join('')}<div class="bill">${chgBill(q, +c.cost || 0)}</div>
+  return `<div class="card push" style="margin:12px 0"><b>✏️ العميل غيّر الأوردر</b><p class="sub">ماتشتريش القديم. ده المطلوب دلوقتي:</p>${l.map((x, i) => stopView(x, l.length > 1 ? i + 1 : 0)).join('')}<div class="bill">${chgBill(q, +c.cost || 0)}</div>
     <button class="btn" data-act="chg-yes" data-at="${esc(q.chg_at)}">تمام، هجيب الجديد</button><button class="btn alt" data-act="chg-no" data-at="${esc(q.chg_at)}">اشتريت القديم خلاص</button></div>`;
 }
 const askImg = r => { const u = S.updates.filter(x => x.author_id === r.driver_id && x.img_path && S.urls[x.img_path] && (x.text || '').startsWith('🧾 تمن الحاجات')).pop(); return u ? `<a class="btn sm alt" href="${esc(S.urls[u.img_path])}" target="_blank" rel="noopener">📷 شوف صورة السعر</a>` : ''; };
@@ -1471,7 +1554,7 @@ function askBox(r) {
   return `<div class="card push"><b>🧾 التمن طلع ${money(r.buy_ask)} بدل ${money(r.item_cost)}</b><p class="sub">السواق عند المحل ومستني ردك. الإجمالي هيبقى حوالي <b>${money(r2(+r.buy_ask + depDel(r)))}</b> بالتوصيل${dep ? `. ولأنه أكتر من ${money(lim)}، هتحوّل للسواق مقدم قبل ما يشتري` : ''}</p>${askImg(r)}
     <button class="btn" data-act="buy-yes" data-p="${esc(r.buy_ask)}">موافق، اشتري</button>${canChg(r) ? '<button class="btn alt" data-act="chg-open">✏️ غيّر الأوردر</button>' : ''}<button class="btn bad" data-act="buy-no" data-p="${esc(r.buy_ask)}">مش موافق</button><p class="hint" style="text-align:start">السواق راح المحل فعلاً، فلو المشوار اتلغى هيبقى عليك التوصيل ${money(depDel(r))} بس</p></div>`;
 }
-const adminWa = t => `<a class="btn alt" href="https://wa.me/${intl(S.settings.vf_number)}" target="_blank" rel="noopener">${t}</a>`;
+const adminMsg = (t, r) => `<button class="btn alt" data-act="fb-open" data-k="1" data-id="${esc(r?.id || '')}" data-t="${r ? `${esc(r.from_text)} ← ${esc(r.to_text)}` : ''}">📝 ${t}</button>`;
 // السواق راح فعلاً: التوصيل ونسبة وديها على العميل (نفس _cx_charge في قاعدة البيانات)
 function cxFee(r) {
   if (r.kind !== 'moto' || r.status !== 'accepted' || r.stage >= 2 || !(+r.price > 0)) return 0;
@@ -1485,7 +1568,7 @@ function cxFee(r) {
 function cancelBox(r) {
   if (r.status !== 'accepted' || r.delivered_at || r.received_at || r.dispute) return '';
   const drv = S.me.role === 'driver', fee = +S.settings.vf_fee || 0, mx = +S.settings.cancel_max || 3;
-  if (r.stage >= 2) return `<details class="ns" data-fold="help" ${(S.folds || {}).help ? 'open' : ''}><summary>في مشكلة في المشوار؟</summary><p class="sub">${r.kind === 'car' ? 'المشوار بدأ' : drv ? 'انت استلمت الحاجات' : 'السواق استلم الحاجات'}، فالإلغاء دلوقتي عن طريق الإدارة</p>${adminWa('كلّم الإدارة واتساب')}</details>`;
+  if (r.stage >= 2) return `<details class="ns" data-fold="help" ${(S.folds || {}).help ? 'open' : ''}><summary>في مشكلة في المشوار؟</summary><p class="sub">${r.kind === 'car' ? 'المشوار بدأ' : drv ? 'انت استلمت الحاجات' : 'السواق استلم الحاجات'}، فالإلغاء دلوقتي عن طريق الإدارة. ابعتلها وهتكلّمك</p>${adminMsg('ابعت شكوى للإدارة', r)}</details>`;
   const gone = !drv && nudgePending(r) && minsSince(r.nudge_at) > 5;
   const free = gone || (drv ? r.buy_ask_status === 'no' || (r.buy_ask_status === 'ok' && r.deposit_ok) || (r.buy_ask_status === 'wait' && minsSince(r.ask_at) > 5) || (r.nf_at && minsSince(r.nf_at) > 5)
     || (r.need_deposit && r.dep_amount == null && Math.min(minsSince(r.accepted_at), minsSince(r.ask_at)) > 15) : !!r.nf_at || !!r.buy_ask_status);
@@ -1519,7 +1602,7 @@ function oweCli() {
       ${r.owe_way === 'cash' ? '<p class="tag ok">💵 السواق عرف إنك هتدفع كاش. كلّمه واتفقوا</p>' : `<button class="btn" data-act="owe-cash" data-id="${id}">💵 هدفعهم كاش للسواق</button>`}
       <div class="vf">أو حوّلهم على محفظة السواق:<div class="num" dir="ltr">${esc(ph)}</div><button class="btn sm alt" data-act="copy" data-t="${esc(ph)}">انسخ الرقم</button></div>${ussd(ph, amt)}
       <label for="oref-${id}">بعد ما تحوّل اكتب رقم العملية</label><div class="row"><input id="oref-${id}" inputmode="numeric" maxlength="40" value="${fv('oref-' + r.id)}" placeholder="من رسالة التحويل"><button class="btn sm" data-act="owe-paid" data-id="${id}" style="flex:0 0 auto">دفعت ✅</button></div>
-      ${callLink(r.driver?.phone, 'اتصل بالسواق')}${adminWa('المبلغ غلط؟ كلّم الإدارة واتساب')}</div>`;
+      ${callLink(r.driver?.phone, 'اتصل بالسواق')}${adminMsg('المبلغ غلط؟ ابعت للإدارة', r)}</div>`;
   }).join('');
 }
 function clientRefunds() {
@@ -1527,7 +1610,7 @@ function clientRefunds() {
     const st = r.refund_status, n = esc(r.driver?.name || ''), amt = money(r.refund_due);
     if (st === 'sent') return `<div class="card push"><b>💸 السواق ${n} بيقول رجّعلك ${money(r.refund_amount)}</b><p class="sub">رقم العملية <b dir="ltr">${esc(r.refund_ref)}</b>. اتأكد من رسالة التحويل الأول</p><div class="row"><button class="btn" data-act="ref-yes" data-id="${esc(r.id)}">وصلتني ✅</button><button class="btn bad" data-act="ref-no" data-id="${esc(r.id)}">موصلتش ❌</button></div></div>`;
     return `<div class="card push"><b>💸 المقدم بتاعك: ${money(r.dep_amount)}</b><p class="sub">${st === 'due' ? `السواق ${n} عليه يرجّعلك <b>${amt}</b>${+r.refund_due < +r.dep_amount ? (r.no_show ? ' (المقدم ناقص اللي عليك في المشوار)' : r.cancel_fee > 0 && !r.owe_status ? ` (المقدم ناقص التوصيل ${money(r.cancel_fee)} ومصاريف التحويل، لأن السواق راح فعلاً)` : ' (المقدم ناقص مصاريف التحويل)') : ''}، ومش هيقدر ياخد طلبات جديدة غير لما يرجّعهم` : st === 'denied' ? `قلت إن الفلوس موصلتكش. السواق ${n} متوقف عن الطلبات الجديدة لحد ما الموضوع يتحل، والإدارة بتراجع` : 'الإدارة بتراجع الموضوع وهتبلّغك بالقرار'}</p>
-      ${st === 'review' ? adminWa('كلّم الإدارة واتساب') : callLink(r.driver?.phone, 'اتصل بالسواق')}</div>`;
+      ${st === 'review' ? adminMsg('ابعت شكوى للإدارة', r) : callLink(r.driver?.phone, 'اتصل بالسواق')}</div>`;
   }).join('');
 }
 // العميل يختار هيحوّل نص الفلوس ولا كلها، وبعدها بس يظهرله الرقم. الاختيار محفوظ علشان ميضيعش لو راح يحوّل ورجع
@@ -1677,7 +1760,7 @@ const owesPage = () => `<div class="hgreet"><b>عملاء عليهم فلوس ل
 const oweStrip = () => { const l = (S.owes || []).filter(r => r.owe_status !== 'sent'); return l.length ? `<button class="tstrip" data-act="dtab" data-t="owes"><span class="ti" aria-hidden="true">👥</span><span class="tw"><b>ليك ${money(oweSum(l))} عند عملاء</b><small>كلّمهم وأكّد لما تاخد فلوسك</small></span><i>افتح</i></button>` : ''; };
 function driverWarn() {
   const me = S.me;
-  if (me.blocked) return `<div class="card bad-card"><b>⛔ حسابك موقوف مؤقتاً</b><p class="sub">مش هتقدر تقدّم على طلبات جديدة بسبب الإنذارات اللي عليك. كلّم الإدارة علشان تفكّه</p>${adminWa('كلّم الإدارة واتساب')}</div>`;
+  if (me.blocked) return `<div class="card bad-card"><b>⛔ حسابك موقوف مؤقتاً</b><p class="sub">مش هتقدر تقدّم على طلبات جديدة بسبب الإنذارات اللي عليك. ابعت شكوى للإدارة علشان تفكّه</p>${adminMsg('ابعت شكوى للإدارة')}</div>`;
   return me.strikes > 0 ? '<div class="card push"><b>⚠️ عليك إنذار</b><p class="sub" style="margin-bottom:0">لغيت مشاوير كتير بعد الاتفاق. إنذار كمان وحسابك هيتوقف</p></div>' : '';
 }
 // فلوس المشوار عند السواق
@@ -1709,7 +1792,7 @@ const drvBusy = () => (S.trips || []).some(busyTrip);
 const acctHot = () => { const x = S.acct || {}; return !!(x.late || x.rej_dir || (x.pend_id && x.pend_dir !== 'to_admin') || (!x.pend_id && +x.owed >= (+S.settings.min_settle || 50))); };
 function onlineCard() {
   const me = S.me, on = !!me.online;
-  const stop = me.blocked ? 'حسابك موقوف، كلّم الإدارة' : refundOwed() ? 'رجّع للعميل فلوسه الأول' : isLate() ? `عليك ${money(S.acct.owed)} لوديها وميعادهم عدّى` : drvBusy() ? 'خلّص مشوارك الحالي الأول' : '';
+  const stop = me.blocked ? 'حسابك موقوف، ابعت شكوى للإدارة' : refundOwed() ? 'رجّع للعميل فلوسه الأول' : isLate() ? `عليك ${money(S.acct.owed)} لوديها وميعادهم عدّى` : drvBusy() ? 'خلّص مشوارك الحالي الأول' : '';
   const note = (t, b) => `<div class="onote"><span>${t}</span>${b || ''}</div>`;
   const push = !on || !S.push || S.push === 'on' ? '' : S.push === 'off' ? note('🔕 الإشعارات مقفولة، والطلبات مش هتوصلك والتطبيق مقفول', '<button class="btn sm" data-act="push-on">شغّلها</button>')
     : S.push === 'denied' ? note('🔕 الإشعارات مقفولة من الموبايل. افتحها من الإعدادات ← التطبيقات ← وديها أو Chrome ← الإشعارات')
@@ -1724,7 +1807,7 @@ function sumStrip() {
 function jobCard(r) {
   const st = Array.isArray(r.stops) && r.stops.length ? r.stops : null, it = Array.isArray(r.items) && r.items.length ? r.items : null, id = esc(r.id);
   const from = st ? st.map(x => x.place).join('، وبعدين ') : r.from_text;
-  const list = st ? st.map(x => x.items) : it || (r.what ? [r.what] : []);
+  const list = st ? st.map(x => x.list && CATS[x.cat] ? `${CATS[x.cat].t} (${gCnt(x.list.length, CATS[x.cat].kg)})` : x.items) : it || (r.what ? [r.what] : []);
   const flags = `${r.fragile ? '<span class="tag warn">⚠️ قابلة للكسر</span> ' : ''}${r.size === 'large' ? '<span class="tag warn">حجمها كبير</span> ' : ''}${r.payer === 'receiver' ? '<span class="tag">المستلم هو اللي هيدفع</span> ' : ''}`;
   return `<div class="req job"><div class="r1"><span class="tag">${r.kind === 'car' ? esc(r.occasion || 'عربية') : r.mode === 'bring' ? 'هاتلي حاجة' : 'وصّل حاجة'}</span>${r.start_at ? `<b>📅 ${startTxt(r)}</b>` : `<small>${hm(r.created_at)}</small>`}</div>
     <ol class="ft"><li><small>من</small><b>${esc(from)}</b></li><li><small>إلى</small><b>${esc(r.to_text)}</b></li></ol>
@@ -1740,7 +1823,7 @@ const cutTxt = (p, r) => { const f = fees(r); return !f.d || (p > 0 && dNet(p, r
 const bidVal = r => { const v = S.f['bid-' + r.id]; return v == null || v === '' ? (S.f['bo-' + r.id] ? 0 : okCp(r)) : r2(v); };
 const bidLbl = (p, r) => !(p > 0) ? (S.f['bo-' + r.id] || (!okCp(r) && r.kind === 'car') ? 'اكتب سعرك الأول' : 'اختار سعرك الأول') : p === +r.client_price ? `موافق على سعر العميل: ${money(p)}` : `ابعت سعري: ${money(p)}`;
 function bidBox(r) {
-  const stop = S.me.blocked ? 'حسابك موقوف، كلّم الإدارة' : refundOwed() ? 'رجّع للعميل فلوسه الأول علشان تقدر تقدّم' : isLate() ? 'حوّل اللي عليك لوديها الأول علشان تقدر تقدّم' : !isLater(r) && drvBusy() ? 'خلّص مشوارك الحالي الأول علشان تقدر تقدّم' : '';
+  const stop = S.me.blocked ? 'حسابك موقوف، ابعت شكوى للإدارة' : refundOwed() ? 'رجّع للعميل فلوسه الأول علشان تقدر تقدّم' : isLate() ? 'حوّل اللي عليك لوديها الأول علشان تقدر تقدّم' : !isLater(r) && drvBusy() ? 'خلّص مشوارك الحالي الأول علشان تقدر تقدّم' : '';
   if (stop) return `<p class="tag bad" style="margin-top:8px">${stop}</p>`;
   const id = esc(r.id), cp = okCp(r), low = +r.client_price > 0 && !cp, p = bidVal(r);
   const opts = cp ? [0, ...(cp >= 200 ? [25, 50, 100] : [5, 10, 15])].map(s => r2(cp + s)) : r.kind === 'car' ? [] : [0, 5, 10, 15].map(s => r2(Math.max(15, minP()) + s));
@@ -2233,7 +2316,7 @@ document.addEventListener('toggle', e => { if (e.target.id === 'ns') S.nsOpen = 
 document.addEventListener('input', e => {
   const t = e.target; if (t.id && !t.dataset.file) S.f[t.id] = t.value;
   if (t.id === 'fbtxt' && document.getElementById('fbn')) document.getElementById('fbn').textContent = t.value.length;
-  if (t.dataset.sum && document.getElementById('stot')) document.getElementById('stot').textContent = money(stopsSum());
+  if (t.dataset.gk) gSync(t.dataset.gk);
   if (t.dataset.kind && document.getElementById(t.id + '-out')) document.getElementById(t.id + '-out').innerHTML = payOut(+t.value || 0, setPcts(t.dataset.kind));
   if (t.dataset.bid) { const o = document.getElementById('net-' + t.dataset.bid), r = S.open.find(x => x.id === t.dataset.bid); if (o && r) o.innerHTML = netOut(+t.value || 0, r); bidSync(t.dataset.bid); }
   if (t.id === 'btot' && $('#buy-ok')) { const over = +t.value > +t.dataset.cap; $('#buy-ok').hidden = over; $('#buy-ask').hidden = !over; }
@@ -2346,16 +2429,11 @@ async function act(a, d) {
       const mode = S.cView === 'send' ? 'send' : 'bring', mp = r2(+val('mprice')), base = {kind: 'moto', mode, pay: S.f.cpay === 'vf' ? 'vf' : 'cash', note: val('mnote') || null};
       let row;
       if (mode === 'bring') {
-        const stops = [];
-        for (let i = 0; i < rowsN('nst'); i++) {
-          const st = {place: val('sp' + i), addr: val('sa' + i), items: val('si' + i), cost: Math.round(+val('sc' + i))};
-          if (st.place.length < 2) return toast(`اكتب اسم المكان رقم ${i + 1}`);
-          if (st.items.length < 2) return toast(`اكتب الطلبات اللي من المكان رقم ${i + 1}`);
-          if (!(st.cost > 0)) return toast(`اكتب تمن الطلبات من المكان رقم ${i + 1} تقريباً`);
-          stops.push(st);
-        }
+        const on = catsOn(), at = on.findIndex((k, i) => wizSteps()[i + 1].c());
+        if (!on.length || at >= 0) { S.f.w = at + 1; render(); scrollTo(0, 0); return toast(wizSteps()[at + 1].c()); }
+        const stops = on.map(gStop);
         if (!val('to')) return toast('اكتب عنوان التوصيل');
-        row = {stops, if_missing: S.f.miss || 'call', item_cost: stops.reduce((t, x) => t + x.cost, 0),
+        row = {stops, if_missing: S.f.miss || 'call', item_cost: Math.round(stops.reduce((t, x) => t + x.cost, 0)),
           what: stops.map(x => x.items).join(' + ').slice(0, 500), from_text: stops.map(x => x.place).join(' ← ').slice(0, 200), to_text: val('to')};
       } else {
         const items = [];
@@ -2375,7 +2453,7 @@ async function act(a, d) {
       if (mp && mp < minP()) return toast(`أقل سعر للتوصيل ${money(minP())}`);
       const {error} = await sb.from('requests').insert({...base, ...row, client_price: mp || null});
       if (error) throw error;
-      Object.keys(S.f).forEach(k => { if (/^(s[paic]\d|it\d|nst|nit|from|to|rcv|rph|payer|pat|mprice|mnote|size|frag|when|miss|w)$/.test(k)) delete S.f[k]; });
+      Object.keys(S.f).forEach(k => { if (/^(s[paic]\d|it\d|nst|nit|from|to|rcv|rph|payer|pat|mprice|mnote|size|frag|when|miss|w|cats|g[a-z]-.+)$/.test(k)) delete S.f[k]; });
       S.cView = 'home'; S.sel = null; await loadClient(); scrollTo(0, 0); toast('طلبك وصل للسواقين'); break;
     }    case 'send-car': {
       if (!val('cfrom') || !val('cto')) return toast('اكتب مكان التحرك والوجهة');
@@ -2387,14 +2465,15 @@ async function act(a, d) {
     }
     case 'my': S.myPage = true; S.editMe = false; scrollTo(0, 0); await loadMy(); break;
     case 'my-close': S.myPage = false; S.editMe = false; scrollTo(0, 0); break;
-    case 'fb-open': S.fbPage = true; scrollTo(0, 0); await loadFb(); break;
-    case 'fb-close': S.fbPage = false; scrollTo(0, 0); break;
+    case 'fb-open': S.fbPage = true; S.fbReq = d.id ? {id: d.id, t: d.t} : null; if (d.k) S.f.fbk = 'complaint'; scrollTo(0, 0); await loadFb(); break;
+    case 'fb-close': S.fbPage = false; S.fbReq = null; scrollTo(0, 0); break;
     case 'fb-send': {
       const t = val('fbtxt');
       if (t.length < 3) return toast('اكتب رسالتك الأول');
-      const {error} = await sb.rpc('send_feedback', {p_kind: S.f.fbk === 'idea' ? 'idea' : 'complaint', p_body: t}); if (error) throw error;
-      delete S.f.fbtxt; await loadFb(); toast('وصلت للإدارة، شكراً ليك 🙏'); break;
+      const {error} = await sb.rpc('send_feedback', {p_kind: S.f.fbk === 'idea' ? 'idea' : 'complaint', p_body: t, ...(S.fbReq ? {p_req: S.fbReq.id} : {})}); if (error) throw error;
+      delete S.f.fbtxt; S.fbReq = null; await loadFb(); toast(S.f.fbk === 'idea' ? 'وصلت للإدارة، شكراً ليك 🙏' : 'الشكوى وصلت للإدارة، وهيكلّموك على رقمك'); break;
     }
+    case 'fb-who': S.aTab = 'people'; S.pSel = d.id; S.pData = null; await loadAdmin(); scrollTo(0, 0); break;
     case 'fb-reply': case 'fb-close-it': {
       const r = a === 'fb-reply' ? val('fbr-' + d.id) : '';
       if (a === 'fb-reply' && !r) return toast('اكتب الرد الأول');
@@ -2423,10 +2502,6 @@ async function act(a, d) {
       S.f.w = S.f.wret ? wizSteps().length - 1 : (+S.f.w || 0) + 1; delete S.f.wret; document.activeElement?.blur(); render(); scrollTo(0, 0); return;
     }
     case 'w-back': if (S.f.wret) { S.f.w = wizSteps().length - 1; delete S.f.wret; } else if (+S.f.w > 0) S.f.w--; else S.cView = 'home'; render(); scrollTo(0, 0); return;
-    case 'w-stop': {
-      const i = +S.f.w || 0, bad = wizSteps()[i].c(); if (bad) return toast(bad);
-      S.f.nst = rowsN('nst') + 1; S.f.w = i + 1; delete S.f.wret; render(); scrollTo(0, 0); return;
-    }
     case 'problem': {
       const t = val('pbw'); if (t.length < 3) return toast('اكتب حصل إيه');
       const {error} = await sb.rpc('report_problem', {p_req: S.cur.id, p_note: t}); if (error) throw error;
@@ -2526,7 +2601,8 @@ async function act(a, d) {
     case 'chg-del': S.f['chx' + d.i] = 1; break;
     case 'chg-reset': chgClear(); break;
     case 'chg-send': case 'chg-undo': {
-      const undo = a === 'chg-undo', l = undo ? [] : chgRows(S.cur), bad = l.find(x => x.items.length < 2 || !(x.cost > 0));
+      const undo = a === 'chg-undo', l = undo ? [] : chgRows(S.cur), bad = l.find(x => x.items.length < 2 || !(x.cost > 0)), gb = l.filter(x => x.list).map(x => gRead('c' + x.i).bad).find(Boolean);
+      if (gb) return toast(gb);
       if (bad) return toast(bad.items.length < 2 ? 'اكتب الحاجات اللي عاوزها' : 'اكتب تمن الحاجات تقريباً');
       const {error} = await sb.rpc('order_change', {p_req: S.cur.id, p_stops: undo ? null : l.map(({i, ...x}) => x)}); if (error) throw error;
       chgClear(); if (S.folds) S.folds.chg = false; await loadClient(); toast(undo ? 'سحبت التعديل' : 'التعديل وصل للسواق، استنى رده'); break;
@@ -2747,6 +2823,10 @@ document.addEventListener('click', async e => {
   if (d.start) { S.cView = d.start; if (d.start === 'send' && motoBusy()) S.f.when = 'later'; delete S.f.w; delete S.f.wret; render(); scrollTo(0, 0); return; }
   if (d.fill) { S.f[d.fill] = d.v; render(); return; }
   if (d.wgo) { S.f.w = +d.wgo; S.f.wret = 1; render(); scrollTo(0, 0); return; }
+  if (d.gcat) { const on = catsOn(), has = on.some(k => gKey(k) === d.gcat); if (!has && on.length >= 5) return toast('5 أماكن بالكتير في الطلب الواحد'); S.f.cats = has ? on.filter(k => gKey(k) !== d.gcat) : [...on, d.gcat]; delete S.f.wret; render(); return; }
+  if (d.gadd) { const k = d.gadd, n = gN(k), e = gRead(k).rows.find(x => !x.n), at = e ? e.j : n; if (!e) { S.f['gk-' + k] = n + 1; render(); } document.getElementById(`gn-${k}-${at}`)?.focus(); return; }
+  if (d.gdel != null) { const k = d.k, n = gN(k); for (let j = +d.gdel; j < n; j++) for (const p of ['gn-', 'gc-', 'gq-']) { const v = j < n - 1 ? S.f[`${p}${k}-${j + 1}`] : null; if (v == null) delete S.f[`${p}${k}-${j}`]; else S.f[`${p}${k}-${j}`] = v; } S.f['gk-' + k] = Math.max(1, n - 1); render(); return; }
+  if (d.gq) { const id = `gq-${d.k}-${d.j}`, v = Math.min(999, Math.max(1, Math.round(gQ(S.f[id] ?? 1).q) + +d.gq)); S.f[id] = String(v); const el = document.getElementById(id); if (el) el.value = v; gSync(d.k); return; }
   if (d.occ) { S.f.occ = d.occ; render(); return; }
   if (d.payer) { S.f.payer = d.payer; render(); return; }
   if (d.ncar) { S.f.ccount = d.ncar; render(); return; }
@@ -2760,7 +2840,7 @@ document.addEventListener('click', async e => {
   if (d.frag) { S.f.frag = !S.f.frag; render(); return; }
   if (d.when) { S.f.when = d.when; render(); return; }
   if (d.radd) { const n = rowsN(d.radd); if (n < 5) S.f[d.radd] = n + 1; render(); const p = ROWS[d.radd][0] + n; setTimeout(() => document.getElementById(p)?.focus(), 0); return; }
-  if (d.rdel) { const k = d.rdel, n = rowsN(k), at = +d.i; for (const p of ROWS[k]) { for (let j = at; j < n - 1; j++) S.f[p + j] = S.f[p + (j + 1)]; delete S.f[p + (n - 1)]; } S.f[k] = Math.max(1, n - 1); if (k === 'nst') S.f.w = wizSteps().length - 1; render(); return; }
+  if (d.rdel) { const k = d.rdel, n = rowsN(k), at = +d.i; for (const p of ROWS[k]) { for (let j = at; j < n - 1; j++) S.f[p + j] = S.f[p + (j + 1)]; delete S.f[p + (n - 1)]; } S.f[k] = Math.max(1, n - 1); render(); return; }
   if (d.join) { S.f.join = d.join; render(); return; }
   if (d.pick) { S.f.join = d.pick === 'client' ? 'client' : 'driver'; S.f.rtype = d.pick === 'car' ? 'car' : 'moto'; try { localStorage.setItem(PICK, d.pick); } catch (x) {} S.picked = true; render(); return; }
   if (d.gender) { S.f.gender = d.gender; render(); return; }
@@ -2863,7 +2943,7 @@ const HELP = {
     ['عاوز أشتغل سواق', 'سواق اشتغل شغل', () => 'دوس «اشتغل سواق» وسجّل بياناتك وصور البطاقة والرخصة والمركبة. الإدارة بتراجعهم، وبعد الموافقة الطلبات توصلك.']
   ],
   client: [
-    ['أطلب إزاي؟', 'اطلب طلب اجيب هات', () => 'دوس «هاتلي حاجة» وجاوب على كل سؤال، وفي الآخر راجع الطلب وابعته. السواقين هيبعتولك أسعارهم وتختار واحد.', ['ابدأ طلب', 'bring']],
+    ['أطلب إزاي؟', 'اطلب طلب اجيب هات', () => 'دوس «هاتلي حاجة» واختار المكان: هايبر أو خضار أو صيدلية أو غيرهم، وممكن أكتر من مكان. اكتب كل صنف وسعره وعدده، وراجع الطلب وابعته. السواقين هيبعتولك أسعارهم وتختار واحد.', ['ابدأ طلب', 'bring']],
     ['أبعت حاجة لحد إزاي؟', 'ابعت اوصل توصيل شنطه مستلم', () => 'دوس «وصّل حاجة» واكتب هتتاخد منين ورايحة لمين ورقمه. وتقدر تخلي اللي هيستلم هو اللي يدفع التوصيل.', ['وصّل حاجة', 'send']],
     ['أحجز عربية إزاي؟', 'عربيه احجز حجز فرح سفر ميعاد', () => 'دوس «احجز عربية» واختار اليوم والساعة والمكان. أصحاب العربيات هيبعتولك أسعارهم.', ['احجز عربية', 'car']],
     ['السواق اتأخر أعمل إيه؟', 'اتاخر متاخر تاخير فين مجاش', () => 'لو عدّى 10 دقايق من غير أي تحديث منه، هيظهرلك زرار «ابعت إنذار للسواق». لو ماردّش 5 دقايق رقمه هيظهرلك، ولو لسه ماشتراش تقدر تلغي من غير ما يتحسب عليك، والمقدم يرجعلك كامل.', ['افتح مشواري', 'trip']],
@@ -2871,7 +2951,7 @@ const HELP = {
     ['ليه أحوّل مقدم؟', 'مقدم احول تحويل ليه', () => `لو تمن الحاجات أكتر من ${money(S.settings?.new_client_limit ?? 150)}، السواق محتاج الفلوس قبل ما يشتري. اختار تحوّل نص الفلوس أو كلها، وحوّل على رقم السواق اللي في الشاشة بس، واكتب رقم العملية.`],
     ['المقدم مرجعليش', 'مرجعش مرجعليش فلوسي يرجع استرجاع', () => 'لو المشوار اتلغى، هتلاقي كارت المقدم في الرئيسية وعليه رقم السواق. لو قال إنه رجّعه وموصلكش، دوس إنه موصلش والإدارة هتتدخل.', ['افتح الرئيسية', 'home']],
     ['التمن طلع أغلى', 'اغلى غالي تمن زاد فاتوره', () => 'لو التمن زاد كتير، السواق لازم يسألك قبل ما يشتري. دوس «موافق، اشتري» أو «مش موافق»، أو «غيّر الأوردر» لو حابب حاجة على قدك. وأي زيادة بتظهرلك في سطر لوحدها في الحساب. لو السواق طلب زيادة مش ظاهرة في الحساب، ماتدفعهاش.', ['افتح مشواري', 'trip']],
-    ['عاوز ألغي الطلب', 'الغي الغاء كنسل', () => `قبل ما تختار سواق، الإلغاء مجاني. بعد الاتفاق وقبل ما يشتري تقدر تلغي من تحت في صفحة المشوار، بس كل ${+S.settings?.cancel_max || 3} إلغاءات في الشهر بإنذار. ولو السواق كان راح فعلاً، بيبقى عليك التوصيل بس، والمبلغ بيظهرلك قبل ما تأكد. بعد ما يشتري كلّم الإدارة.`, ['افتح مشواري', 'trip']],
+    ['عاوز ألغي الطلب', 'الغي الغاء كنسل', () => `قبل ما تختار سواق، الإلغاء مجاني. بعد الاتفاق وقبل ما يشتري تقدر تلغي من تحت في صفحة المشوار، بس كل ${+S.settings?.cancel_max || 3} إلغاءات في الشهر بإنذار. ولو السواق كان راح فعلاً، بيبقى عليك التوصيل بس، والمبلغ بيظهرلك قبل ما تأكد. بعد ما يشتري ابعت شكوى للإدارة من صفحة المشوار.`, ['افتح مشواري', 'trip']],
     ['عاوز أغيّر الأوردر', 'اغير تغيير اعدل تعديل اوردر', () => 'قبل ما السواق يشتري، افتح «عاوز تغيّر الأوردر؟» تحت في صفحة المشوار، وغيّر الحاجات وتمنها. السواق يوافق والحساب يتعدّل لوحده.', ['افتح مشواري', 'trip']],
     ['ليا باقي عند السواق', 'باقي الباقي فكه', () => 'لو الحاجات طلعت أرخص من اللي حوّلته بـ 5 ج أو أكتر، هيظهرلك الباقي. اختار يرجعلك كاش أو على المحفظة، أو تسيبه للسواق. ولو قال رجّعه وموصلكش دوس «موصلنيش».', ['افتح الرئيسية', 'home']],
     ['أكلّم السواق إزاي؟', 'اكلم رقم اتصل رساله', () => 'من صفحة المشوار افتح «كلّم السواق» وابعتله رسالة أو صورة. رقمه بيظهرلك لما يستلم الحاجة، أو لو محتاج تحوّله مقدم.', ['افتح مشواري', 'trip']]
@@ -2887,7 +2967,7 @@ const HELP = {
     ['ماستلمتش الفلوس', 'فلوس مدفعش استلمتش دفع', () => 'ماتدوسش «سلّمت واستلمت الفلوس». افتح «ماستلمتش الفلوس» واكتب حصل إيه، والإدارة هتراجع.', ['افتح مشواري', 'trip']],
     ['نسبة وديها بتتحسب إزاي؟', 'نسبه عمولة عليك وديها احول حساب', () => `نسبة العميل ونسبتك بيتجمعوا في «عليك لوديها» بعد كل مشوار يخلص. لما يوصلوا ${money(S.settings?.min_settle || 50)} أو ييجي ميعاد التحصيل، حوّلهم من «فلوسي» واكتب رقم العملية.`, ['افتح فلوسي', 'acct']],
     ['المقدم موصلنيش', 'مقدم تحويل موصلش', () => 'راجع رسالة التحويل نفسها. لو الفلوس موصلتش دوس «لأ، موصلنيش»، وماتشتريش حاجة غير لما توصلك.', ['افتح مشواري', 'trip']],
-    ['عاوز ألغي المشوار', 'الغي الغاء كنسل عطل عطلت عطلان', () => `قبل ما تستلم الحاجة تقدر تلغي من تحت في صفحة المشوار، بس كل ${+S.settings?.cancel_max || 3} إلغاءات في الشهر بإنذار. لو العميل دفع مقدم لازم ترجّعه. بعد الاستلام كلّم الإدارة.`, ['افتح مشواري', 'trip']]
+    ['عاوز ألغي المشوار', 'الغي الغاء كنسل عطل عطلت عطلان', () => `قبل ما تستلم الحاجة تقدر تلغي من تحت في صفحة المشوار، بس كل ${+S.settings?.cancel_max || 3} إلغاءات في الشهر بإنذار. لو العميل دفع مقدم لازم ترجّعه. بعد الاستلام ابعت شكوى للإدارة من صفحة المشوار.`, ['افتح مشواري', 'trip']]
   ]
 };
 const HELP_ALL = [
@@ -2914,7 +2994,7 @@ document.body.appendChild(helpBox);
   const btn = $('#help-b'), pan = $('#help-p'), box = $('#help-m');
   const say = (h, me) => { const d = document.createElement('div'); d.className = me ? 'hm me' : 'hm'; d.innerHTML = h; box.appendChild(d); box.scrollTop = me ? box.scrollHeight : Math.max(0, d.offsetTop - box.offsetTop - 60); };
   const qs = l => `<div class="hq">${l.map(i => `<button type="button" data-h="q" data-i="${i}">${esc(helpList()[i][0])}</button>`).join('')}</div>`;
-  const wa = () => `<a class="btn sm alt" href="https://wa.me/${intl(S.settings?.vf_number || '01065823150')}" target="_blank" rel="noopener">كلّم الإدارة واتساب</a>`;
+  const wa = () => S.me?.name ? '<button type="button" class="btn sm alt" data-h="fb">📝 ابعت شكوى للإدارة</button>' : '';
   const hello = () => { box.innerHTML = ''; say(`<p>${S.me ? `أهلاً يا ${esc((S.me.name || '').split(' ')[0])}. ` : 'أهلاً بيك. '}دوس على سؤالك، أو اكتبه تحت</p>${qs(helpList().map((_, i) => i))}`); };
   const answer = i => { const h = helpList()[i]; if (!h) return; say(esc(h[0]), true);
     const g = h[3], live = (S.trips || []).length > 0, show = g && S.me && (g[1] !== 'trip' || live);
@@ -2928,6 +3008,7 @@ document.body.appendChild(helpBox);
     if (k === 'x') { close(); btn.focus(); }
     if (k === 'all') { hello(); box.scrollTop = 0; }
     if (k === 'q') answer(+b.dataset.i);
+    if (k === 'fb') { close(); S.myPage = S.editMe = false; S.fbPage = true; S.fbReq = null; S.f.fbk = 'complaint'; render(); scrollTo(0, 0); loadFb().then(render).catch(console.error); }
     if (k === 'go') {
       const g = b.dataset.go2; close(); S.myPage = S.fbPage = S.editMe = false; S.dTab = 'jobs';
       const busy = (S.trips || []).find(r => !r.dispute && !isLater(r)) || (S.trips || [])[0];
@@ -2942,7 +3023,7 @@ document.body.appendChild(helpBox);
   $('#help-f').addEventListener('submit', e => {
     e.preventDefault(); e.stopPropagation(); const i = $('#help-q'), q = i.value.trim(); if (q.length < 2) return; i.value = '';
     say(esc(q), true); const l = helpFind(q);
-    say(l.length ? `<p>تقصد إيه من دول؟</p>${qs(l)}<div class="hb"><button type="button" class="btn sm alt" data-h="all">كل الأسئلة</button>${wa()}</div>` : `<p>مش لاقي رد على ده. شوف الأسئلة الجاهزة، أو كلّم الإدارة وهيساعدوك</p><div class="hb"><button type="button" class="btn sm" data-h="all">كل الأسئلة</button>${wa()}</div>`);
+    say(l.length ? `<p>تقصد إيه من دول؟</p>${qs(l)}<div class="hb"><button type="button" class="btn sm alt" data-h="all">كل الأسئلة</button>${wa()}</div>` : `<p>مش لاقي رد على ده. شوف الأسئلة الجاهزة${S.me?.name ? '، أو ابعت شكوى للإدارة وهيكلّموك' : ''}</p><div class="hb"><button type="button" class="btn sm" data-h="all">كل الأسئلة</button>${wa()}</div>`);
   });
 }
 // الأدمن مش محتاجه، وبيستخبى وانت بتكتب علشان مايغطيش الزراير
