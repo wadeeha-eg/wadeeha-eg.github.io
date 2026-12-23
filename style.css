@@ -899,3 +899,19 @@ main.land{max-width:none;padding:0}
 .gu{margin-top:8px}
 .gi-g .gh{margin:0;height:52px;display:flex;flex-direction:column;justify-content:center;align-items:center;background:var(--soft);border-radius:12px;line-height:1.5}.gh small{color:var(--mute)}
 .gu button{padding-inline:4px}
+/* رحلة الشراء صنف صنف */
+.shpl{background:var(--card);border:1.5px solid var(--line);border-radius:14px;margin:12px 0 0;padding:0 12px;scroll-margin-top:220px}
+.shpl>summary{display:flex;align-items:center;gap:10px;min-height:56px;padding:8px 0;cursor:pointer;list-style:none}.shpl>summary::-webkit-details-marker{display:none}
+.shpl>summary::after{content:"";width:9px;height:9px;border:solid var(--mute);border-width:0 2px 2px 0;transform:rotate(45deg);flex:none}.shpl[open]>summary::after{transform:rotate(225deg)}
+.shpl>summary b{flex:1;overflow-wrap:anywhere}.shpl>summary small{display:block;color:var(--mute);font-weight:400}.shpl>summary span{color:var(--mute);font-size:14px;white-space:nowrap}
+.shpl[open]{padding-bottom:12px}
+.shi{border-top:1px solid var(--line);padding:12px 0}
+.shi-h{display:flex;gap:12px;align-items:center}.shi-h p{flex:1;margin:0;min-width:0}.shi-h b{display:block;overflow-wrap:anywhere}.shi-h small{color:var(--mute);line-height:1.6}
+.shck{flex:0 0 48px;height:48px;border:2px solid var(--line);border-radius:12px;background:var(--card);color:transparent;font-size:24px;font-weight:700;line-height:1;cursor:pointer}
+.shck[aria-pressed=true]{background:var(--ok);border-color:var(--ok);color:var(--card)}
+.shi.no .shi-h b,.gl li.no span{text-decoration:line-through;color:var(--mute)}.shi.no .shck{visibility:hidden}
+.shp{display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:center;margin-top:10px}.shp label{margin:0}
+.shq{margin:10px 0 0;padding:8px 12px;border-radius:12px;background:var(--soft);overflow-wrap:anywhere}.shq small{display:block;color:var(--mute)}.shq.ok{background:color-mix(in srgb,var(--ok) 14%,transparent)}
+.shb{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.now .shb .btn{margin:0;flex:1 1 auto;width:auto}
+.shn{margin-top:10px}.shend{margin-top:4px}.shend .att{display:flex;margin-top:12px}.shx{display:block;color:var(--mute)}
+.shpr{margin-top:12px}.shpr p{display:flex;justify-content:space-between;margin:0 0 6px}.shpr i{display:block;height:8px;border-radius:8px;background:var(--soft);overflow:hidden}.shpr u{display:block;height:100%;background:var(--ok);border-radius:8px}
