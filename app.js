@@ -38,6 +38,8 @@ const audio = () => { try { actx = actx || new AudioContext(); if (actx.state ==
 ['pointerdown', 'keydown'].forEach(n => addEventListener(n, audio, {passive: true}));
 function tone(f, at, len, vol, type) { const c = audio(); if (!c) return; const o = c.createOscillator(), g = c.createGain(), t = c.currentTime + at; o.type = type || 'sine'; o.frequency.value = f; g.gain.setValueAtTime(vol, t); g.gain.setValueAtTime(vol, t + len - .03); g.gain.linearRampToValueAtTime(0, t + len); o.connect(g).connect(c.destination); o.start(t); o.stop(t + len); }
 function beep() { try { tone(880, 0, .25, .15); } catch (e) {} }
+// نغمة خفيفة: السواق اشترى صنف
+function ding() { try { tone(784, 0, .12, .1); tone(1175, .13, .18, .1); } catch (e) {} }
 // صوت المشاكل: نغمتين طالع نازل زي السرينة، 4 مرات
 function alarm() { try { for (let i = 0; i < 4; i++) { tone(988, i * .7, .3, .3, 'square'); tone(659, i * .7 + .33, .3, .3, 'square'); } navigator.vibrate?.([500, 150, 500, 150, 500, 150, 900]); } catch (e) {} }
 const alertSeen = new Set();
@@ -352,6 +354,7 @@ function subscribe() {
       const n = p.new || {};
       if (S.me.role === 'driver' && p.eventType === 'INSERT' && n.status === 'open' && S.me.online && n.client_id !== S.me.id && n.kind === S.me.vehicle_type) drvBusy() ? alertMe('فيه طلب جديد', 'خلّص مشوارك علشان يبانلك') : alertMe('طلب جديد', (n.from_text || '') + ' ← ' + (n.to_text || ''));
       if (S.me.role === 'driver' && p.eventType === 'UPDATE' && n.driver_id === S.me.id && n.status === 'accepted' && (!S.cur || S.cur.id !== n.id)) alertMe('العميل وافق على عرضك', 'افتح المشوار وابدأ');
+      if (S.me.role === 'client' && p.eventType === 'UPDATE' && S.cur && n.id === S.cur.id && n.stage === 1 && n.shop && shopOn(S.cur)) shopNews(S.cur, n.shop);
       if (S.me.role === 'client' && S.cur && n.id === S.cur.id && n.status === 'done' && S.cur.status !== 'done') alertMe('المشوار خلص', 'شكراً إنك استخدمت وديها');
       refresh();
     })
@@ -1430,10 +1433,11 @@ function clientTrip(r) {
   if (r.status !== 'accepted') return payBox(r);
   return `${act.trim() ? `<div class="sec">${turn(r)?.[0] === 'c' ? '👈 مطلوب منك دلوقتي' : 'حالة المشوار'}</div>${act}` : ''}
     <div class="card"><div class="offer" style="margin:0;border:0;padding:0"><div class="av">${ini(d.name)}</div><div class="who"><b>${esc(d.name)}</b><small>${esc(d.vehicle_desc)}</small><small>${stars(d.rating, d.rating_count)}</small></div><div class="price">${money(billTot(r))}<small>${hasGoods(r) ? 'الإجمالي بالحاجات' : r.payer === 'receiver' && !r.return_at ? 'المستلم هيدفع' : 'هتدفع'}</small></div></div>
-    ${later ? `<p class="tag ok" style="margin-top:12px">📅 ميعادكم ${startTxt(r)}</p>` : stepList(r, labels) + shopProg(r)}
+    ${later ? `<p class="tag ok" style="margin-top:12px">📅 ميعادكم ${startTxt(r)}</p>` : stepList(r, labels)}
     ${r.return_at ? '<p class="tag warn">↩️ السواق ماقدرش يسلّم، وراجعلك بالحاجة</p>' : ''}
     ${last ? `<p class="lastm"><small>آخر رسالة من السواق</small>${esc(last.text)}</p>` : ''}
     ${later || r.delivered_at || r.received_at ? '' : r.client_lat ? '<p class="tag ok">📍 مكانك اتبعت للسواق</p>' : '<button class="btn alt" data-act="loc">📍 ابعت مكاني للسواق</button>'}</div>
+    ${shopProg(r)}
     ${fold('msgs', '💬', 'كلّم السواق', msgBox(r) + `<ol class="tl">${updList(r)}</ol>`, S.updates.length ? S.updates.length + ' رسالة' : '')}
     ${fold('money', '💵', 'الحساب', payBox(r), money(billTot(r)))}
     ${fold('ord', '📦', 'تفاصيل طلبك', route(r))}
@@ -1452,12 +1456,19 @@ const xBtn = (k, i, l) => `<button class="x" data-rdel="${k}" data-i="${i}" aria
 const legacyVf = r => r.pay === 'vf' && !r.vf_direct;
 const hasGoods = r => r.buy_total != null || +r.item_cost > 0;
 const est = r => +(r.buy_ask_status === 'ok' ? r.buy_ask : r.item_cost) || 0;
-const goods = r => r.buy_total != null ? r2(r.buy_total) : Math.ceil(est(r));
+// أثناء الشراء: اللي اتكتب سعره بتمنه الفعلي، والباقي بتقدير العميل. فوق المسموح مابينزلش غير لما العميل يوافق
+function goodsLive(r) {
+  if (r.stage !== 1 || r.status !== 'accepted' || !S.me || !shopOn(r)) return 0;
+  const s = shopGet(r); if (!shopAll(r).some(x => x.st === 'no' || (x.st === 'ok' && +s.m[x.k].p > 0)) && !Object.values(s.t || {}).some(v => +v > 0)) return 0;
+  const p = shopProj(r); return p > 0 && p <= buyCap(r) ? p : 0;
+}
+const goods = r => r.buy_total != null ? r2(r.buy_total) : goodsLive(r) || Math.ceil(est(r));
 const depDel = r => legacyVf(r) ? 0 : cTot(r.price, r);
 const depTotal = r => r2(goods(r) + depDel(r));
 const depAmt = (r, half) => half ? Math.ceil(Math.ceil(est(r)) / 2) + depDel(r) : depTotal(r);
 const goodsBase = r => Math.ceil(+r.item_cost || 0), moreOf = r => goodsBase(r) > 0 ? Math.max(0, r2(goods(r) - goodsBase(r))) : 0; // الزيادة عن اللي العميل قدّره
-const billLine = r => `${moreOf(r) > 0 ? `الحاجات ${money(goodsBase(r))} + زيادة ${money(moreOf(r))}` : `الحاجات ${money(goods(r))}`} + التوصيل ${money(cTot(r.price, r))}`;
+const lessOf = r => goodsBase(r) > 0 ? Math.max(0, r2(goodsBase(r) - goods(r))) : 0; // والعكس: طلعت أرخص
+const billLine = r => `${moreOf(r) > 0 ? `الحاجات ${money(goodsBase(r))} + زيادة ${money(moreOf(r))}` : lessOf(r) > 0 ? `الحاجات ${money(goodsBase(r))} ناقص ${money(lessOf(r))}` : `الحاجات ${money(goods(r))}`} + التوصيل ${money(cTot(r.price, r))}`;
 const billTot = r => r2(goods(r) + cTot(r.price, r));
 // الفرق عند الاستلام: موجب = العميل يدفع، سالب = السواق يرجّع باقي (الحاجات طلعت أرخص من المقدم)
 const dueRaw = r => legacyVf(r) && r.dep_amount == null ? cTot(r.price, r) : r2(depTotal(r) - (r.dep_amount != null && !r.dep_denied ? +r.dep_amount : 0));
@@ -1471,8 +1482,8 @@ function billBox(r, drv) {
   const real = r.buy_total != null, dep = r.dep_amount != null, back = backNow(r), due = dueNow(r);
   const img = real && S.updates.find(u => u.img_path && S.urls[u.img_path] && (u.text || '').startsWith('🧾 اشتريت'));
   const row = (l, v, c) => `<div${c ? ` class="${c}"` : ''}><span>${l}</span><b>${v}</b></div>`;
-  const base = goodsBase(r), more = moreOf(r);
-  return `<div class="bill">${more > 0 ? row('الحاجات <small>(المتوقع)</small>', money(base)) + row('➕ زيادة في التمن', money(more), 'more') : row(`الحاجات <small>${real ? '(التمن الفعلي)' : '(تقريباً)'}</small>`, money(goods(r)))}${legacyVf(r) ? '' : row('التوصيل', money(cTot(r.price, r)))}
+  const base = goodsBase(r), more = moreOf(r), less = lessOf(r);
+  return `<div class="bill">${more > 0 ? row('الحاجات <small>(المتوقع)</small>', money(base)) + row('➕ زيادة في التمن', '+ ' + money(more), 'more') : less > 0 ? row('الحاجات <small>(المتوقع)</small>', money(base)) + row('➖ التمن طلع أقل', '− ' + money(less), 'less') : row(`الحاجات <small>${real ? '(التمن الفعلي)' : '(تقريباً)'}</small>`, money(goods(r)))}${legacyVf(r) ? '' : row('التوصيل', money(cTot(r.price, r)))}
     ${row('الإجمالي', money(depTotal(r)), 'sumr')}${dep ? row(`${drv ? (r.deposit_ok ? 'استلمت' : 'العميل حوّل') : 'حوّلت'} ${depWhat(r) || 'مقدم'} على المحفظة${r.deposit_ok ? ' ✅' : ' <small>(لسه متأكدش)</small>'}`, money(r.dep_amount)) : ''}
     ${back > 0 ? row(r.back_status ? BACK_ROW[r.back_status][drv ? 0 : 1] : drv ? 'رجّع للعميل كاش' : 'السواق يرجّعلك كاش', money(back), 'due') : row(drv ? 'هتستلم من العميل' : 'هتدفع عند الاستلام', money(due), 'due')}</div>
     ${shopBill(r)}${img ? `<a class="btn sm alt" href="${esc(S.urls[img.img_path])}" target="_blank" rel="noopener">🧾 شوف صورة الفاتورة</a>` : ''}
@@ -1517,7 +1528,7 @@ function shopGet(r) {
   return r.shop || {};
 }
 function shopSet(r, fn) {
-  const o = shopGet(r), v = JSON.parse(JSON.stringify({m: o.m || {}, t: o.t || {}})); fn(v);
+  const o = shopGet(r), v = JSON.parse(JSON.stringify({m: o.m || {}, t: o.t || {}, d: o.d || {}})); fn(v);
   S.sh = {id: r.id, v}; try { localStorage.setItem(SHK + r.id, JSON.stringify(v)); } catch (e) {}
   clearTimeout(shT); shT = setTimeout(shopPush, 1200);
 }
@@ -1624,11 +1635,20 @@ function shopAsk(r) {
     return `<div class="card push"><b>🛒 ${esc(x.n)}</b>${shopQty(x) ? `<small class="shx">${shopQty(x)}</small>` : ''}<p class="shq"><small>السواق بيقول</small>${esc(a.t)}</p>${a.nf ? '' : bt('take', '')}${bt('alt', a.nf ? '' : 'alt')}${many ? bt('skip', 'alt') : '<p class="hint">دي آخر حاجة في الطلب. لو مبقتش محتاجها الغي الطلب من تحت</p>'}
       <details class="ns inc" data-fold="shr-${k}" ${(S.folds || {})['shr-' + k] ? 'open' : ''}><summary>عاوز تكتب رد تاني؟</summary><input id="shr-${k}" maxlength="200" value="${fv('shr-' + k)}" placeholder="مثلاً: هات اتنين بس" aria-label="ردك على السواق"><button class="btn alt" data-act="shop-reply" data-a="text" data-k="${k}" data-at="${esc(a.at)}">ابعت الرد</button></details></div>`; }).join('');
 }
-// العميل: السواق اشترى كام حاجة لحد دلوقتي
+// العميل: بيتابع الشراء مكان مكان وصنف صنف
+const placeDone = (r, i) => !!shopGet(r).d?.[i] && placeAll(r, i).every(x => x.st === 'ok' || x.st === 'no');
 function shopProg(r) {
   if (r.stage !== 1 || !shopOn(r) || !started(r)) return '';
-  const l = shopAll(r).filter(x => x.st !== 'no'), n = l.filter(x => x.st === 'ok').length;
-  return l.length ? `<div class="shpr"><p><span>🛒 السواق اشترى</span><b>${n} من ${l.length}</b></p><i><u style="width:${Math.round(n / l.length * 100)}%"></u></i></div>` : '';
+  const all = shopAll(r).filter(x => x.st !== 'no'), n = all.filter(x => x.st === 'ok').length, many = r.stops.length > 1; if (!all.length) return '';
+  const at = r.stops.map((x, i) => i).filter(i => !placeDone(r, i)), now = at.find(i => placeAll(r, i).some(x => x.st)) ?? -1;
+  const M = {ok: ['✅', 'اشتراها'], no: ['✖', 'من غيرها'], wait: ['❓', 'مستني ردك'], '': ['⚪', 'لسه']};
+  return `<div class="card shlv"><div class="shpr"><p><b>🛒 السواق اشترى ${n} من ${all.length}</b></p><i><u style="width:${Math.round(n / all.length * 100)}%"></u></i></div>${r.stops.map((x, i) => { const dn = placeDone(r, i);
+    return `<section class="${dn ? 'dn' : i === now ? 'on' : ''}"><p class="shlv-h"><b>${many ? i + 1 + '. ' : ''}${stopName(x)}</b>${dn ? '<span>✅ خلص منه</span>' : i === now ? '<span>بيشتري دلوقتي</span>' : ''}</p><ul>${placeAll(r, i).map(o => `<li class="${o.st}"><i aria-hidden="true">${M[o.st][0]}</i><span>${esc(o.x.n)}</span><small>${M[o.st][1]}</small></li>`).join('')}</ul></section>`; }).join('')}</div>`;
+}
+// اللي اتغيّر من آخر مرة: رسالة ونغمة عند العميل. «خلصت المكان» ليها رسالة وإشعار لوحدها
+function shopNews(r, next) {
+  const old = r.shop || {}, m = next.m || {}, l = Object.keys(m).filter(k => !m[k].no && !(old.m?.[k] && !old.m[k].no)).map(k => m[k].n), dn = Object.keys(next.d || {}).some(k => !old.d?.[k]);
+  r.shop = next; if (l.length && !dn) { toast('🛒 السواق اشترى: ' + l.join('، ')); ding(); }
 }
 // بعد الشراء: كل حاجة اتجابت بكام
 function shopBill(r) {
@@ -2672,6 +2692,7 @@ async function act(a, d) {
     }
     case 'shop-done': {
       const i = +d.i, no = placeBad(S.cur, i); if (no) return toast(no);
+      if (!shopGet(S.cur).d?.[i]) { shopSet(S.cur, v => { v.d[i] = true; }); shopPush(); }
       const F = S.folds = S.folds || {}, key = n => `sh-${S.cur.id}-${n}`, nx = S.cur.stops.findIndex((x, n) => placeBad(S.cur, n)); F[key(i)] = false; if (nx >= 0) F[key(nx)] = true;
       render(); document.getElementById(nx >= 0 ? 'shp-' + nx : 'sh-end')?.scrollIntoView({block: nx >= 0 ? 'start' : 'center', behavior: RM.matches ? 'auto' : 'smooth'}); return;
     }
@@ -2989,8 +3010,8 @@ document.addEventListener('click', async e => {
   if (d.fill) { S.f[d.fill] = d.v; render(); return; }
   if (d.wgo) { S.f.w = +d.wgo; S.f.wret = 1; render(); scrollTo(0, 0); return; }
   if (d.gcat) { const on = catsOn(), has = on.some(k => gKey(k) === d.gcat); if (!has && on.length >= 5) return toast('5 أماكن بالكتير في الطلب الواحد'); S.f.cats = has ? on.filter(k => gKey(k) !== d.gcat) : [...on, d.gcat]; delete S.f.wret; render(); return; }
-  if (d.shm) { const k = d.shm, on = shopGet(S.cur).m?.[k], x = shopIt(S.cur, k); shopSet(S.cur, v => { if (on && !on.no) delete v.m[k]; else v.m[k] = {n: x.n, q: x.q}; }); if (S.nk === k) S.nk = null; render(); if (!(on && !on.no)) document.getElementById('sp-' + k)?.focus(); return; }
-  if (d.shno) { const k = d.shno, on = shopGet(S.cur).m?.[k], x = shopIt(S.cur, k); shopSet(S.cur, v => { if (on) delete v.m[k]; else v.m[k] = {n: x.n, q: x.q, no: true}; }); S.nk = null; render(); return; }
+  if (d.shm) { const k = d.shm, on = shopGet(S.cur).m?.[k], x = shopIt(S.cur, k); shopSet(S.cur, v => { delete v.d[k.split('-')[0]]; if (on && !on.no) delete v.m[k]; else v.m[k] = {n: x.n, q: x.q}; }); if (S.nk === k) S.nk = null; render(); if (!(on && !on.no)) document.getElementById('sp-' + k)?.focus(); return; }
+  if (d.shno) { const k = d.shno, on = shopGet(S.cur).m?.[k], x = shopIt(S.cur, k); shopSet(S.cur, v => { delete v.d[k.split('-')[0]]; if (on) delete v.m[k]; else v.m[k] = {n: x.n, q: x.q, no: true}; }); S.nk = null; render(); return; }
   if (d.shlump) { const i = d.shlump; shopSet(S.cur, v => { if (v.t[i] != null) delete v.t[i]; else v.t[i] = 0; }); render(); document.getElementById('st-' + i)?.focus(); return; }
   if (d.shn) { S.nk = S.nk === d.shn ? null : d.shn; delete S.f.shn; render(); return; }
   if (d.gadd) { const k = d.gadd, n = gN(k), e = gRead(k).rows.find(x => !x.n), at = e ? e.j : n; if (!e) { S.f['gk-' + k] = n + 1; render(); } document.getElementById(`gn-${k}-${at}`)?.focus(); return; }

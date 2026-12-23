@@ -915,3 +915,7 @@ main.land{max-width:none;padding:0}
 .shb{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.now .shb .btn{margin:0;flex:1 1 auto;width:auto}
 .shn{margin-top:10px}.shend{margin-top:4px}.shend .att{display:flex;margin-top:12px}.shx{display:block;color:var(--mute)}
 .shpr{margin-top:12px}.shpr p{display:flex;justify-content:space-between;margin:0 0 6px}.shpr i{display:block;height:8px;border-radius:8px;background:var(--soft);overflow:hidden}.shpr u{display:block;height:100%;background:var(--ok);border-radius:8px}
+.shlv .shpr{margin:0}.shlv section{border-top:1px solid var(--line);margin-top:12px;padding-top:10px}.shlv section.on{border:1.5px solid var(--main);border-radius:12px;padding:10px 12px}
+.shlv-h{display:flex;justify-content:space-between;gap:10px;margin:0}.shlv-h b{overflow-wrap:anywhere}.shlv-h span{color:var(--mute);font-size:14px;white-space:nowrap}.shlv .dn .shlv-h span{color:var(--ok)}.shlv .on .shlv-h span{color:var(--main);font-weight:700}
+.shlv ul{list-style:none;margin:6px 0 0;padding:0}.shlv li{display:flex;gap:10px;align-items:center;padding:4px 0}.shlv li i{font-style:normal;flex:0 0 22px;text-align:center}.shlv li span{flex:1;overflow-wrap:anywhere}.shlv li small{color:var(--mute);white-space:nowrap}.shlv li.no span{text-decoration:line-through;color:var(--mute)}
+.bill .less b,.bill .less span{color:var(--ok)}
