@@ -602,7 +602,7 @@ function myPage() {
   </table>
   <p class="hint" style="text-align:start">🔒 بياناتك الشخصية محدش بيشوفها غير إدارة وديها. ${drv ? 'العميل' : 'السواق'} بيشوف اسمك ورقمك ومحفظتك بس وقت ما يحتاجهم في المشوار</p>
   <button class="btn alt" data-act="edit-me">✏️ عدّل بياناتك</button></div>
-  ${m.role === 'admin' ? '' : `<button class="fbtile" data-act="fb-open"><span class="fi" aria-hidden="true">💬</span><span><b>شكاوى ومقترحات</b><small>عندك مشكلة أو فكرة؟ اكتبها وهتوصل لإدارة وديها على طول</small></span><i aria-hidden="true">‹</i></button>`}`;
+  ${m.role === 'admin' ? '' : `<button class="fbtile" data-act="fb-open"><span class="fi" aria-hidden="true">💬</span><span><b>شكاوى ومقترحات</b><small>عندك مشكلة أو فكرة؟ اكتبها وهتوصل لإدارة وديها على طول</small></span><i dir="ltr" aria-hidden="true">‹</i></button>`}`;
 }
 // ---------- شكاوى ومقترحات ----------
 // الإرسال بيعدّي على دالة send_feedback (5 رسايل في اليوم بالكتير)، وكل واحد بيشوف رسايله بس
@@ -696,15 +696,7 @@ const PICK = 'wadeeha-pick';
 const PICKS = {client: ['👤', 'عميل', 'عاوز أطلب مشاوير'], moto: ['🛵', 'سواق موتوسيكل', 'هشتغل بالموتوسيكل بتاعي'], car: ['🚗', 'سواق عربية', 'هشتغل بالعربية بتاعتي']};
 const getPick = () => { try { const p = localStorage.getItem(PICK); return PICKS[p] ? p : null; } catch (e) { return null; } };
 // رسومات صفحة الزوار
-const L_MOTO = `<ellipse cx="98" cy="111" rx="78" ry="5" fill="#00000038"/>
-  <rect x="16" y="20" width="52" height="46" rx="7" fill="#e2580c"/><path d="M16 34V27a7 7 0 0 1 7-7h38a7 7 0 0 1 7 7v7z" fill="#ffb37f"/><path d="M30 46h24M36 54h12" stroke="#fff" stroke-width="4" stroke-linecap="round"/>
-  <path d="M34 86Q36 68 52 68H106Q112 68 113 78L115 93H76Q72 75 53 75 40 75 34 86Z" fill="#dfe7f1"/><path d="M108 85H136V94H108Z" fill="#b5c3d4"/>
-  <circle cx="52" cy="92" r="18" fill="#13253a"/><circle cx="52" cy="92" r="8" fill="#dfe7f1"/><circle cx="152" cy="92" r="18" fill="#13253a"/><circle cx="152" cy="92" r="8" fill="#dfe7f1"/>
-  <path d="M127 94 138 46H147L151 90 140 94Z" fill="#dfe7f1"/><path d="M130 86Q150 62 172 84L166 88Q151 74 136 90Z" fill="#b5c3d4"/><path d="M143 47 135 36H125" stroke="#7d8fa3" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="149" cy="54" r="5" fill="#ffd34d"/>
-  <rect x="68" y="62" width="46" height="8" rx="4" fill="#13253a"/>
-  <path d="M90 62 116 65 119 86" stroke="#3f6288" stroke-width="12" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M118 90H130" stroke="#13253a" stroke-width="7" stroke-linecap="round"/>
-  <path d="M80 64Q78 38 91 34H105Q113 46 102 66Z" fill="#2f74b5"/><path d="M99 43 113 53 127 38" stroke="#1f5c96" stroke-width="8" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="128" cy="37" r="4.5" fill="#ffcf9e"/>
-  <circle cx="103" cy="22" r="11" fill="#ffcf9e"/><path d="M89 23Q88 6 104 6 118 7 118 20L104 20 101 27Q91 29 89 23Z" fill="#1f5c96"/>`;
+const L_MOTO = `<ellipse cx="98" cy="112" rx="76" ry="4.5" fill="#00000030"/><g class="wh w cw"><circle cx="48" cy="94" r="17.5" fill="#16283b" stroke="#0b1b2c" stroke-width="2"/><circle cx="48" cy="94" r="11.5" fill="#5a6d82"/><path d="M48 83V105M38.5 88.5L57.5 99.5M38.5 99.5L57.5 88.5" stroke="#dfe7f1" stroke-width="2.4"/><circle cx="48" cy="94" r="11.5" fill="none" stroke="#dfe7f1" stroke-width="2.6"/><circle cx="48" cy="94" r="4" fill="#ffb37f" stroke="#0b1b2c" stroke-width="1.6"/></g><g class="wh w cw"><circle cx="151" cy="94" r="17.5" fill="#16283b" stroke="#0b1b2c" stroke-width="2"/><circle cx="151" cy="94" r="11.5" fill="#5a6d82"/><path d="M151 83V105M141.5 88.5L160.5 99.5M141.5 99.5L160.5 88.5" stroke="#dfe7f1" stroke-width="2.4"/><circle cx="151" cy="94" r="11.5" fill="none" stroke="#dfe7f1" stroke-width="2.6"/><circle cx="151" cy="94" r="4" fill="#ffb37f" stroke="#0b1b2c" stroke-width="1.6"/></g><path d="M48 94 82 86" stroke="#0b1b2c" stroke-width="8.1" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M48 94 82 86" stroke="#a9b7c6" stroke-width="4.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M24 67H70" stroke="#0b1b2c" stroke-width="5" stroke-linecap="round"/><g stroke="#0b1b2c" stroke-width="2" stroke-linejoin="round"><rect x="17" y="20" width="50" height="45" rx="7" fill="#fff"/><path d="M17 33V27a7 7 0 0 1 7-7h36a7 7 0 0 1 7 7v6z" fill="#ff8a3d"/><path d="M42 40a8 8 0 0 1 8 8c0 5-4 8-8 13-4-5-8-8-8-13a8 8 0 0 1 8-8z" fill="#e2580c"/><circle cx="42" cy="48" r="2.8" fill="#fff"/><path d="M82 76H112L116 98Q100 104 84 98Z" fill="#6b7f94"/><path d="M86 83H113M86 89H114" stroke-width="1.6"/><path d="M27 86Q32 70 50 70H82V79H56Q42 79 35 89Z" fill="#e2580c"/><path d="M62 71Q61 63 71 64L99 66Q102 73 97 76H67Z" fill="#26384c"/><path d="M95 75Q96 57 112 55H127Q137 56 136 66L124 78H101Z" fill="#ff7a2b"/></g><path d="M103 64Q107 60 119 60" stroke="#ffd0ad" stroke-width="3.4" stroke-linecap="round" fill="none"/><path d="M92 101H62" stroke="#0b1b2c" stroke-width="8.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M92 101H62" stroke="#dfe7f1" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M58 101H38" stroke="#0b1b2c" stroke-width="10.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M58 101H38" stroke="#a9b7c6" stroke-width="7" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M151 94 135 52" stroke="#0b1b2c" stroke-width="8.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M151 94 135 52" stroke="#dfe7f1" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M131 87Q136 72 151 72 166 72 171 86L165 88Q160 79 151 79 141 79 138 88Z" fill="#ff7a2b" stroke="#0b1b2c" stroke-width="2" stroke-linejoin="round"/><path d="M135 53 131 43H123" stroke="#0b1b2c" stroke-width="7" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M135 53 131 43H123" stroke="#6b7f94" stroke-width="3.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M136 50H143Q149 52 149 58 149 64 143 66H137Q134 58 136 50Z" fill="#26384c" stroke="#0b1b2c" stroke-width="2"/><path d="M143 51Q149 53 149 58 149 63 143 65Z" fill="#fff0b8"/><path d="M86 67 111 71 106 91" stroke="#0b1b2c" stroke-width="13.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M86 67 111 71 106 91" stroke="#35506e" stroke-width="10" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M105 95H115" stroke="#0b1b2c" stroke-width="9.1" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M105 95H115" stroke="#26384c" stroke-width="5.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M75 67Q72 41 87 34H101Q111 46 104 69Z" fill="#1f5c96" stroke="#0b1b2c" stroke-width="2" stroke-linejoin="round"/><path d="M76.5 56Q92 60 106.5 55" stroke="#ffd34d" stroke-width="4.2" fill="none"/><path d="M94 43 106 55 123 44" stroke="#0b1b2c" stroke-width="11.1" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M94 43 106 55 123 44" stroke="#2f74b5" stroke-width="7.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="124.5" cy="43" r="4.8" fill="#26384c" stroke="#0b1b2c" stroke-width="1.6"/><g stroke="#0b1b2c" stroke-width="2" stroke-linejoin="round"><path d="M100 13H115.5Q118 20 116.5 26 114.5 32 106 32H97Z" fill="#f6c79a"/><path d="M83 21Q83 4 101 4 114 4 117 13L103 14Q99 20 103 28L101 34H93Q83 32 83 21Z" fill="#e2580c"/></g><path d="M88 19Q89 9 100 8.5" stroke="#ffb37f" stroke-width="3" fill="none" stroke-linecap="round"/><circle cx="111.5" cy="19.5" r="1.7" fill="#0b1b2c"/><path d="M108.5 26Q111.5 28 114 25.5" stroke="#0b1b2c" stroke-width="1.7" fill="none" stroke-linecap="round"/>`;
 const L_BAG = `<ellipse cx="60" cy="74" rx="40" ry="4" fill="#00000022"/><path d="M40 26Q34 8 46 10 52 12 50 26Z" fill="#3f9a5f"/><path d="M50 26Q50 2 60 6 68 10 60 26Z" fill="#5fb87c"/><circle cx="75" cy="20" r="11" fill="#d8392b"/><path d="M75 10l-5-3M75 10l5-4" stroke="#3f9a5f" stroke-width="3" stroke-linecap="round"/><path d="M30 24H90L86 74H34Z" fill="#e2580c"/><path d="M30 24H90L89 34H31Z" fill="#b8460a"/><path d="M48 44Q60 60 72 44" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round"/>`;
 const L_BOX = `<ellipse cx="60" cy="74" rx="42" ry="4" fill="#00000022"/><path d="M24 26H96V74H24Z" fill="#d9a066"/><path d="M24 26 34 10H86L96 26Z" fill="#eabf8b"/><path d="M52 10H68L70 26V44L60 38 50 44V26Z" fill="#2f74b5"/><path d="M76 60H88M80 66H88" stroke="#8a5c2c" stroke-width="3" stroke-linecap="round"/>`;
 // ---------- صفحة الزوار: أول حاجة يشوفها اللي لسه مسجلش ----------
@@ -727,60 +719,50 @@ function demoBox() {
       <div class="l-req"><b>${x.what}</b><span>من ${x.from} إلى ${x.to}</span></div>
       <p class="l-hint" aria-live="polite">${on !== null && on !== undefined ? `اتفقتوا على ${x.o[on]} ج، والسواق في الطريق` : 'دوس على العرض اللي يعجبك'}</p>
       <div class="l-offers">${x.o.map((p, i) => `<button data-loffer="${i}" aria-pressed="${on === String(i)}"><span class="l-v"><svg viewBox="${k === 'car' ? '0 34 200 86' : '10 2 166 116'}" aria-hidden="true">${k === 'car' ? CAR_ART : L_MOTO}</svg></span><span class="l-n">${x.v}</span><b>${p} ج</b></button>`).join('')}</div>
-      <small class="l-eg">مثال للتوضيح، والأسعار الحقيقية بيحددها السواقين</small>
+      <small class="l-eg">ده مثال، والأسعار بيحددها السواقين</small>
     </div></div>`;
 }
 function demoDraw(focus) {
   const el = document.getElementById('ldemo'); if (!el) return;
   el.outerHTML = demoBox(); document.querySelector('#ldemo ' + focus)?.focus({preventScroll: true});
 }
-// التقييم المتبادل: نجوم الزائر يجرّبها بنفسه، ومش بتتبعت لأي حد
-const LRATE = {c: ['العميل يقيّم السواق', 'تقييمه بيظهر لكل عميل جنب سعره، فتختار وانت مطمّن', 'السواق'], d: ['السواق يقيّم العميل', 'السواقين بيشوفوا تقييمك مع طلبك قبل ما يبعتوا أسعارهم', 'العميل']};
-function lRate(k) {
-  const [t, s, who] = LRATE[k], n = (S.dst || {})[k] || 0;
-  return `<div class="l-rc" id="lrate-${k}"><h3>${t}</h3><div class="l-stars" role="group" aria-label="${t}">${[1, 2, 3, 4, 5].map(i => `<button data-lstar="${k}${i}" class="${i <= n ? 'on' : ''}" aria-pressed="${i === n}" aria-label="${i} من 5">★</button>`).join('')}</div>
-    <small aria-live="polite">${n ? `قيّمت ${who} ${n} من 5` : 'جرّب، دوس على النجوم'}</small><p>${s}</p></div>`;
-}
+// أول رسمة الزائر يشوفها: السواق والعربية في شارع في بني مزار
+const lScene = () => `<svg class="l-scene" viewBox="0 0 360 176" role="img" aria-label="سواق دليفري على موتوسيكل، وجنبه عربية ملاكي"><rect width="360" height="176" fill="#dbe8f5"/><circle cx="292" cy="44" r="22" fill="#ffc38f"/><g fill="#c0d3e6"><path d="M0 146V84H34V146ZM42 146V62H78V146ZM118 146V74H158V146ZM206 146V88H244V146ZM318 146V80H360V146Z"/><path d="M92 146V54L97 40 102 54V146Z"/><circle cx="97" cy="39" r="3"/></g><g fill="#eef5fb"><path d="M50 74H56V82H50ZM64 74H70V82H64ZM50 92H56V100H50ZM64 92H70V100H64ZM128 86H134V94H128ZM142 86H148V94H142ZM214 98H220V106H214ZM230 98H236V106H230ZM328 92H334V100H328ZM344 92H350V100H344Z"/></g><g transform="translate(-86 -12)"><path d="M272 152Q276 118 270 96" stroke="#8a6a4a" stroke-width="4" fill="none"/><path d="M270 96Q256 86 248 98 260 94 270 96 262 80 252 82 266 84 270 96 274 78 286 80 274 86 270 96 284 88 292 100 280 94 270 96Z" fill="#4e9468"/></g><rect y="138" width="360" height="38" fill="#33475d"/><path d="M0 165H360" stroke="#ffffff80" stroke-width="3" stroke-dasharray="22 18"/><g transform="translate(173 52) scale(.905)">${CAR_ART}</g><g transform="translate(-8 40) scale(1)">${L_MOTO}</g></svg>`;
 function landing() {
   const sv = getSaved(), nm = sv?.name ? ' يا ' + esc(sv.name.split(' ')[0]) : '';
-  const svc = (go, art, vb, t, s, cta) => `<li><svg viewBox="${vb}" aria-hidden="true">${art}</svg><div><h3>${t}</h3><p>${s}</p></div><button data-pick="${go}">${cta}</button></li>`;
+  const svc = (go, art, vb, t, s) => `<li><button data-pick="${go}"><svg viewBox="${vb}" aria-hidden="true">${art}</svg><span><b>${t}</b><small>${s}</small></span><i dir="ltr" aria-hidden="true">‹</i></button></li>`;
   const faq = (q, a) => `<details><summary>${q}</summary><p>${a}</p></details>`;
   return `<section class="l-hero"><div class="l-in">
       <div class="l-copy">${sv ? `<div class="l-hi"><b>أهلاً تاني${nm} 👋</b><button class="l-main" data-act="quick-in">ادخل على طول</button></div>` : ''}<h2>اطلب اللي عاوزه، واختار السعر اللي يعجبك</h2>
-        <p>موتوسيكلات وعربيات في بني مزار. اكتب طلبك، والسواقين يبعتولك أسعارهم، وانت اللي تختار</p>
+        <p>توصيل ومشاوير في بني مزار. السواقين يبعتولك أسعارهم، وانت تختار</p>
         <div class="l-cta"><button class="l-main" data-pick="client">اطلب دلوقتي</button><button class="l-ghost" data-lgo="l-drv">اشتغل سواق</button></div>
-        <button class="l-link" data-act="have-acc">${sv ? 'ادخل بحساب تاني' : 'عندي حساب، دخّلني'}</button></div>
+        <button class="l-link" data-act="have-acc">${sv ? 'ادخل بحساب تاني' : 'عندي حساب، دخّلني'}</button>${lScene()}</div>
       ${demoBox()}</div></section>
-    <section class="l-sec"><div class="l-in"><h2>وديها بتعملك إيه؟</h2>
+    <section class="l-sec"><div class="l-in"><h2>عاوز إيه؟</h2>
       <ul class="l-svc">
-        ${svc('client', L_BAG, '0 0 120 80', 'هاتلي حاجة', 'خضار أو دوا أو طلبات البيت، من مكان واحد أو لحد 5 أماكن في نفس الطلب', 'اطلب حاجة')}
-        ${svc('client', L_BOX, '0 0 120 80', 'وصّل حاجة', 'شنطة أو ورق أو أي حاجة تتشال على موتوسيكل، من عندك للمكان اللي تقوله', 'ابعت حاجة')}
-        ${svc('client', CAR_ART, '0 34 200 86', 'احجز عربية', 'زفة فرح أو مشوار خاص أو سفر لمحافظة تانية، وتحدد الميعاد اللي يناسبك', 'احجز عربية')}
+        ${svc('client', L_BAG, '0 0 120 80', 'هاتلي حاجة', 'خضار أو دوا أو طلبات البيت، من مكان لحد 5 أماكن')}
+        ${svc('client', L_BOX, '0 0 120 80', 'وصّل حاجة', 'شنطة أو ورق أو أي حاجة تتشال على موتوسيكل')}
+        ${svc('client', CAR_ART, '0 34 200 86', 'احجز عربية', 'زفة فرح أو مشوار خاص أو سفر')}
       </ul></div></section>
     <section class="l-sec l-how"><div class="l-in"><h2>الطلب في 3 خطوات</h2>
       <ol class="l-steps">
-        <li><h3>اكتب طلبك</h3><p>عاوز إيه، ومنين لفين. ولو في بالك سعر، اكتبه</p></li>
-        <li><h3>قارن العروض</h3><p>كل سواق بيبعت سعره، وتشوف مركبته وتقييمه قبل ما توافق</p></li>
-        <li><h3>تابع لحد ما يوصل</h3><p>بتشوف السواق وصل لفين، وتكلمه، وبعدها تقيّموا بعض</p></li>
+        <li><h3>اكتب طلبك</h3><p>عاوز إيه، ومنين، ولفين</p></li>
+        <li><h3>اختار السواق</h3><p>قارن السعر والتقييم قبل ما توافق</p></li>
+        <li><h3>تابع لحد ما يوصل</h3><p>بتشوف السواق اشترى إيه، وبتاخد فاتورة في الآخر</p></li>
       </ol></div></section>
-    <section class="l-sec l-rate"><div class="l-in"><h2>السواق بيتقيّم، والعميل كمان</h2>
-      <p>بعد كل مشوار، كل واحد فيكم بيدي التاني تقييم من 5 نجوم ويقدر يكتب رأيه. التقييم جزء من تأكيد التسليم والاستلام</p>
-      <div class="l-rcs">${lRate('c')}${lRate('d')}</div></div></section>
     <section class="l-sec"><div class="l-in l-trust"><h2>عارف مين جايلك</h2>
       <dl>
-        <div><dt>السواقين متراجعين</dt><dd>كل سواق بيبعت صورته وبطاقته ورخصة مركبته، والإدارة بتراجعهم قبل ما يشتغل</dd></div>
-        <div><dt>رقمك مش لأي حد</dt><dd>السواق بيشوف رقمك بعد ما تختاره انت بس</dd></div>
-        <div><dt>السعر متفق عليه من الأول</dt><dd>نسبة وديها محسوبة في السعر اللي قدامك قبل ما توافق</dd></div>
-        <div><dt>الإدارة بترد عليك</dt><dd>أي شكوى أو اقتراح بتبعته من حسابك، والرد بيجيلك في نفس المكان</dd></div>
+        <div><dt>السواقين متراجعين</dt><dd>الإدارة بتراجع بطاقة كل سواق ورخصته قبل ما يشتغل</dd></div>
+        <div><dt>تقييم بعد كل مشوار</dt><dd>بتشوف تقييم السواق جنب سعره، وهو كمان بيشوف تقييمك</dd></div>
+        <div><dt>رقمك محمي</dt><dd>مش بيظهر لأي سواق غير اللي تختاره</dd></div>
+        <div><dt>السعر واضح من الأول</dt><dd>نسبة وديها محسوبة في السعر قبل ما توافق</dd></div>
       </dl></div></section>
     <section class="l-drv" id="l-drv"><div class="l-in"><div><h2>عندك موتوسيكل أو عربية؟ اشتغل عليها</h2>
-        <p>انت اللي بتحدد سعرك وبتشتغل في الوقت اللي يناسبك. سجّل وابعت صور ورقك، والإدارة تراجعه وتفعّل حسابك</p>
+        <p>انت بتحدد سعرك ووقتك. سجّل وابعت صور ورقك، والإدارة تراجعه وتفعّل حسابك</p>
         <div class="l-cta"><button class="l-dark" data-pick="moto">سجّل بموتوسيكل</button><button class="l-line" data-pick="car">سجّل بعربية</button></div></div>
       <svg viewBox="10 2 166 116" aria-hidden="true">${L_MOTO}</svg></div></section>
-    <section class="l-sec"><div class="l-in l-faq"><h2>أسئلة بتتسأل كتير</h2><div>
-      ${faq('بتشتغلوا فين؟', 'في مركز بني مزار، محافظة المنيا. وتقدر تحجز عربية لسفر لمحافظة تانية')}
-      ${faq('بدفع إزاي؟', 'كاش للسواق، أو تحويل لمحفظة السواق أو من إنستا باي. ولو طالب حاجات تمنها كبير، السواق ممكن يحتاج تمنها مقدم قبل ما يشتريها')}
-      ${faq('مين بيحدد السعر؟', 'السواق بيبعت السعر اللي يناسبه، وانت بتختار من العروض. وتقدر تكتب السعر اللي في بالك وانت بتطلب')}
+    <section class="l-sec"><div class="l-in l-faq"><h2>أسئلة سريعة</h2><div>
+      ${faq('بدفع إزاي؟', 'كاش للسواق، أو تحويل على محفظته. ولو الحاجات تمنها كبير، بتحوّل مقدم قبل ما يشتريها')}
       ${faq('لازم أنزّل تطبيق؟', 'لأ، وديها شغال من المتصفح. ولو عاوزه على شاشة موبايلك، دوس «نزّل التطبيق» فوق')}
       ${faq('بسجّل إزاي؟', 'بإيميلك وكود بيوصلك عليه، أو بحساب جوجل. من غير باسورد جديد تحفظه')}
       </div></div></section>
@@ -1020,15 +1002,7 @@ const wheel = (x, y, r) => `<g class="wh"><circle cx="${x}" cy="${y}" r="${r}" f
 const city = `<g class="far" fill="#14365a"><rect x="-40" y="96" width="50" height="70" rx="4"/><rect x="16" y="76" width="40" height="90" rx="4"/><rect x="62" y="104" width="56" height="62" rx="4"/><rect x="200" y="88" width="46" height="78" rx="4"/><rect x="252" y="110" width="60" height="56" rx="4"/><rect x="318" y="84" width="44" height="82" rx="4"/>
   <g fill="#ffd34d55"><rect x="24" y="88" width="6" height="6"/><rect x="40" y="88" width="6" height="6"/><rect x="24" y="104" width="6" height="6"/><rect x="210" y="100" width="6" height="6"/><rect x="226" y="116" width="6" height="6"/><rect x="330" y="96" width="6" height="6"/><rect x="72" y="116" width="6" height="6"/></g></g>`;
 const road = `<rect y="160" width="360" height="40" fill="#0b1f33"/><line class="dash" x1="-260" y1="180" x2="620" y2="180" stroke="#ffffff66" stroke-width="3" stroke-dasharray="24 24"/>`;
-const CAR_ART = `<g class="tilt"><ellipse cx="98" cy="114" rx="90" ry="5" fill="#00000066"/>
-      <path d="M10 88 Q12 70 34 68 L58 50 Q66 44 80 44 L128 44 Q140 44 150 54 L168 68 Q186 70 188 86 L188 96 Q188 100 182 100 L16 100 Q10 100 10 94 Z" fill="#f3f5f8"/>
-      <path d="M64 54 Q70 49 80 49 L100 49 L100 66 L56 66 Z" fill="#8fc1ff"/><path d="M106 49 L128 49 Q138 49 146 58 L154 66 L106 66 Z" fill="#8fc1ff"/>
-      <path d="M12 90 H188" stroke="#d1dae6" stroke-width="3"/>
-      <path class="rib" d="M168 72 Q140 62 118 72 Q96 82 70 70" stroke="#ff8fb1" stroke-width="4" fill="none" stroke-linecap="round"/>
-      <circle cx="118" cy="72" r="6" fill="#ff5c93"/><circle cx="111" cy="68" r="4" fill="#ff8fb1"/><circle cx="125" cy="68" r="4" fill="#ff8fb1"/>
-      <circle cx="86" cy="42" r="5" fill="#ff5c93"/><circle cx="96" cy="40" r="5" fill="#fff"/><circle cx="106" cy="42" r="5" fill="#ff8fb1"/>
-      <circle cx="184" cy="82" r="5" fill="#ffd34d"/><rect x="8" y="80" width="6" height="6" rx="2" fill="#e2580c"/>
-      ${wheel(48, 100, 16)}${wheel(152, 100, 16)}</g>`;
+const CAR_ART = `<g class="tilt"><ellipse cx="100" cy="113.5" rx="93" ry="4.5" fill="#00000030"/><g stroke="#0b1b2c" stroke-width="2" stroke-linejoin="round"><path d="M6 90Q4 77 12 73 20 70 34 69L53 52.5Q61 46 76 45.5H94Q109 45.5 120 54L136 67.5Q172 68 188 75 195 79 194.5 92 194 101 186 101H14Q6 101 6 90Z" fill="#eef2f7"/></g><path d="M8 90H192.5V93Q192 100 186 100H14Q8 100 8 91Z" fill="#b4c1d0"/><path d="M53 52.5Q61 46 76 45.5H94Q109 45.5 120 54L117 56Q107 50 94 50H76Q65 50 57 56Z" fill="#26384c"/><path d="M42 68 58 55Q65 50.5 76 50.5H94Q106 50.5 115.5 58L126.5 68Z" fill="#16304c" stroke="#fff" stroke-width="2.2" stroke-linejoin="round"/><path d="M64 66 78 52H84L70 66ZM100 66 106 54 111 57 106 66Z" fill="#ffffff3d"/><path d="M89 51V68" stroke="#26384c" stroke-width="4"/><path d="M54 59V68" stroke="#26384c" stroke-width="2.5"/><path d="M14 80Q100 72 184 82" stroke="#fff" stroke-width="2.6" fill="none"/><path d="M20 84Q100 76.5 180 86" stroke="#a5b4c5" stroke-width="1.5" fill="none"/><path d="M89 69V95M56 69Q54 78 62 88M127 69Q131 82 126 95" stroke="#8fa0b3" stroke-width="1.5" fill="none"/><path d="M74 75H84M112 75H122" stroke="#7488a0" stroke-width="2.6" stroke-linecap="round"/><path d="M66 95.5H133" stroke="#fff" stroke-width="2" stroke-linecap="round"/><path d="M119 68Q119 62.5 125 62.5 130 63 130 68Z" fill="#dbe3ec" stroke="#0b1b2c" stroke-width="1.6" stroke-linejoin="round"/><path d="M168 74.5Q181 75 188.5 82L176 84Q169 81 168 74.5Z" fill="#fff0b8" stroke="#0b1b2c" stroke-width="1.6" stroke-linejoin="round"/><path d="M7.5 84Q8 77 14 75L27 74Q26 81 18 82.5Z" fill="#d8392b" stroke="#0b1b2c" stroke-width="1.6" stroke-linejoin="round"/><path d="M183.5 85.5H194.5L194.3 95H185Z" fill="#26384c" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"/><path d="M187.5 86.5V94.5M191 86.5V94.5" stroke="#dbe3ec" stroke-width="1.2"/><path d="M137 71Q160 71 172 74" stroke="#a5b4c5" stroke-width="1.5" fill="none"/><circle cx="41" cy="97" r="18.5" fill="#0b1b2c"/><g class="wh w cw"><circle cx="41" cy="98" r="15.5" fill="#16283b"/><circle cx="41" cy="98" r="11" fill="#eef2f7"/><path d="M39.3 95 38 88.3H44L42.7 95Z" fill="#7488a0" transform="rotate(36 41 98)"/><path d="M39.3 95 38 88.3H44L42.7 95Z" fill="#7488a0" transform="rotate(108 41 98)"/><path d="M39.3 95 38 88.3H44L42.7 95Z" fill="#7488a0" transform="rotate(180 41 98)"/><path d="M39.3 95 38 88.3H44L42.7 95Z" fill="#7488a0" transform="rotate(252 41 98)"/><path d="M39.3 95 38 88.3H44L42.7 95Z" fill="#7488a0" transform="rotate(324 41 98)"/><circle cx="41" cy="98" r="2.6" fill="#26384c"/></g><circle cx="155" cy="97" r="18.5" fill="#0b1b2c"/><g class="wh w cw"><circle cx="155" cy="98" r="15.5" fill="#16283b"/><circle cx="155" cy="98" r="11" fill="#eef2f7"/><path d="M153.3 95 152 88.3H158L156.7 95Z" fill="#7488a0" transform="rotate(36 155 98)"/><path d="M153.3 95 152 88.3H158L156.7 95Z" fill="#7488a0" transform="rotate(108 155 98)"/><path d="M153.3 95 152 88.3H158L156.7 95Z" fill="#7488a0" transform="rotate(180 155 98)"/><path d="M153.3 95 152 88.3H158L156.7 95Z" fill="#7488a0" transform="rotate(252 155 98)"/><path d="M153.3 95 152 88.3H158L156.7 95Z" fill="#7488a0" transform="rotate(324 155 98)"/><circle cx="155" cy="98" r="2.6" fill="#26384c"/></g></g>`;
 const greet = () => { const h = new Date().getHours(), am = h >= 5 && h < 12; return (am ? 'صباح الخير' : 'مساء الخير') + ' يا ' + esc((S.me.name || '').split(' ')[0]) + (am ? ' ☀️' : ' 🌙'); };
 function hero(kind) {
   const on = S.me.online;
@@ -3055,7 +3029,6 @@ document.addEventListener('click', async e => {
   const d = b.dataset;
   if (d.ldemo) { S.demo = d.ldemo; S.demoO = null; return demoDraw(`[data-ldemo="${d.ldemo}"]`); }
   if (d.loffer) { S.demoO = S.demoO === d.loffer ? null : d.loffer; return demoDraw(`[data-loffer="${d.loffer}"]`); }
-  if (d.lstar) { const k = d.lstar[0]; S.dst = {...S.dst, [k]: +d.lstar[1]}; document.getElementById('lrate-' + k).outerHTML = lRate(k); document.querySelector(`[data-lstar="${d.lstar}"]`)?.focus({preventScroll: true}); return; }
   if (d.lgo) { document.getElementById(d.lgo)?.scrollIntoView({behavior: RM.matches ? 'auto' : 'smooth'}); return; }
   if (d.start) { S.cView = d.start; if (d.start === 'send' && motoBusy()) S.f.when = 'later'; delete S.f.w; delete S.f.wret; render(); scrollTo(0, 0); return; }
   if (d.fill) { S.f[d.fill] = d.v; render(); return; }
