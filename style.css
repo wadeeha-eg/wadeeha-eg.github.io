@@ -917,3 +917,11 @@ main.land{max-width:none;padding:0}
 @media print{body:has(.rcp) *{visibility:hidden}body:has(.rcp) :is(.rcp,.rcp *){visibility:visible}body:has(.rcp) .rcp{position:absolute;inset:0 0 auto;filter:none}}
 .rcv{margin:0 0 14px}.rcv>.card{margin:8px 0 0}
 .l-scene{display:block;width:100%;height:auto;margin-top:26px;border-radius:20px}
+/* تبويبات الأدمن: 5 كبار، وتحتهم صفحات التبويب المفتوح */
+main.wide>.seg.atabs{flex-wrap:nowrap;overflow:visible;margin-bottom:10px}main.wide>.seg.atabs button{flex:1 1 auto;padding:0 4px;position:relative;white-space:nowrap}
+.atabs em,.asub em{font-style:normal;font-weight:600;font-size:12px;line-height:18px;min-width:18px;padding:0 5px;border-radius:99px;background:var(--bad);color:light-dark(#fff,#0b1520);text-align:center;display:inline-block}
+.atabs em{position:absolute;top:-5px;inset-inline-end:2px}.asub em{margin-inline-start:6px}
+.asub{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin-bottom:14px}.asub::-webkit-scrollbar{display:none}
+.asub button{flex:0 0 auto;min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:99px;background:transparent;color:var(--ink);font-size:var(--fs-sm);cursor:pointer;white-space:nowrap}
+.asub button[aria-pressed=true]{background:var(--brand);border-color:var(--brand);color:var(--card);font-weight:600}
+.bkl{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px;font-size:var(--fs-sm);color:var(--mute)}.bkl .btn{width:auto;flex:none;margin:0}
